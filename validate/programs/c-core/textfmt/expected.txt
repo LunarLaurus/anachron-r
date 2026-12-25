@@ -1,0 +1,20 @@
+[   42][-7   ][-0042][0][-1234567][4000000000][ff][beef]
+<left    |   right|Q%>
+truncated to 5 chars: trunc (full length 9)
+|The  formatter fills each line| 30
+|with  as  many  words  as  the| 30
+|width allows, then spreads the| 30
+|spare  room  between the words| 30
+|so  that  every  line  but the| 30
+|last reaches the full measure.| 30
+|Short words and long words are| 30
+|both  handled,  and  a  single| 30
+|word wider than the measure is| 30
+|reported  as  an  error rather| 30
+|than  split  across lines. The| 30
+|gaps on each line differ by at| 30
+|most one space, with the extra| 30
+|spaces  going  to the leftmost| 30
+|gaps first.                   | 11
+15 lines of width 30, words preserved yes
+0 failures

@@ -1,0 +1,4 @@
+{"name": "ms-vc-link-7.1-r", "kind": "pe32", "exe": "BIN/LINK.EXE", "keep_case": true, "env": {"LIB": "C:\\LIB", "INCLUDE": "C:\\INCLUDE"}, "volatile": ["link-clock", "pdb-id", "link-temp-names"], "reference_ram_mb": 64, "reference_temp": "D:\\",
+ "modules": [["BIN/LINK.EXE", "400000"], ["BIN/C2.DLL", "500000"], ["BIN/MSPDB71.DLL", "700000"], ["BIN/MSOBJ71.DLL", "740000"], ["BIN/MSVCR71.DLL", "760000"]],
+ "optional_modules": [["BIN/MSDIS140.DLL", "240000"], ["BIN/MSVCP71.DLL", "2a0000"], ["BIN/CVTRES.EXE", "400000"]],
+ "cflags": ["-DMASK=0x7fffffffu", "-DFASTMEM", "-DWINDOWS=0x0a280105u", "-DLAST_ADDRESS=0xfffeffffu", "-DLOW_STACK", "-DHEAP=0x800000u"], "gen_env": {"GEN_BLOCKS": "1", "GEN_POINTERS": "1"}}

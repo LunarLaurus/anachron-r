@@ -1,0 +1,8 @@
+rectangle pixels           got 48 want 48 ok
+triangle pixels            got 45 want 45 ok
+diamond area               got 256 want 256 ok
+arrowhead area             got 104 want 104 ok
+named shapes agree         got 0 want 0 ok
+random polygons 40, filled pixels 16279
+random polygons agree      got 0 want 0 ok
+raster: all checks passed

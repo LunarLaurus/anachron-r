@@ -1,0 +1,5 @@
+ops 2000: 795 inserts, 581 deletes, 624 lookups
+tree: 281 keys, height 10, valid yes, in order walk matches
+sorted insert of 300 keys gives height 9, valid yes
+after deleting odd keys: 150 keys, height 8, valid yes
+0 failures

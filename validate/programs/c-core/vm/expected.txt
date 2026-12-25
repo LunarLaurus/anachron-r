@@ -1,0 +1,10 @@
+factorial  out: 3628800  43 bytes, 119 steps, ok
+fibonacci  out: 0 1 1 2 3 5 8 13 21 34  60 bytes, 181 steps, ok
+squares    out: 55  55 bytes, 96 steps, ok
+dense      out: 2 3 13 1 36 42  85 bytes, 29 steps, ok
+underflow  machine stops: stack underflow after 2 steps
+divzero    machine stops: divide by zero after 3 steps
+spin       machine stops: step limit reached after 501 steps
+badname    assembler stops at line 2: unknown mnemonic
+nolabel    assembler stops at line 1: bad or undefined label
+0 failures

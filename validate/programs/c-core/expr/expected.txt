@@ -1,0 +1,20 @@
+expression evaluator, 18 cases
+2+3*4                  = 14
+(2+3)*4                = 20
+2^3^2                  = 512
+-2^2                   = -4
+100/7%4                = 2
+-(3+4)*2               = -14
+ 10 - 4 - 3            = 3
+1000*1000              = 1000000
+2^29                   = 536870912
+1/0                    : divide by zero at column 4
+2+                     : syntax error at column 3
+(1+2                   : syntax error at column 5
+1000000*1001           : overflow at column 13
+999999999+999999999    : overflow at column 20
+2^30                   : overflow at column 5
+7/-2                   : domain error at column 5
+2^-1                   : syntax error at column 3
+3 $ 4                  : syntax error at column 3
+18 of 18 checks passed

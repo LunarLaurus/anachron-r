@@ -1,5 +1,8 @@
 # Recompiling a new tool
 
+Before a target of a new kind, go through [x86-watchlist.md](x86-watchlist.md): the old processor, memory and DOS features
+that can trip it, and what is supported.
+
 `tools/recompile.py` turns a command-line tool from **your own** install into a native program. Nothing from any vendor
 is in this repository, and builds contain translated vendor code, so do not publish them or `.deps/`.
 
@@ -45,9 +48,10 @@ DOS executable into its parts.
 | `env` | extra environment for DOS tools, for example `LIB` |
 | `reference_carve` | files the DOSBox reference must see carved (their DOS extender hangs there) |
 | `reference_ram_mb` | pe32: the physical memory the original is shown under Wine, to match what the host reports |
+| `reference_temp` | pe32: the temporary folder the original is given under Wine (`D:\` is the host's) |
 | `keep_case` | pe32: the tool expects long, case-preserving names |
 | `volatile` | masks verify applies before comparing; each is described in [quirks.md](quirks.md) |
-| `cflags`, `gen_env` | pe32 build and lifter settings |
+| `cflags`, `gen_env` | pe32 build and lifter settings. `-DWINDOWS=0x0a280105u` tells the tool it runs on Windows XP (build, minor, major) |
 
 **A tool split into DLLs** (Visual C++ 5 and 6) adds `"modules": [["BIN/CL.EXE", "400000"], ["BIN/C2.DLL", "c00000"], ...]`:
 every program and DLL with its guest address (hex). Programs the tool starts itself are listed too and may share an

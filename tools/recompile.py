@@ -17,7 +17,7 @@ TOOL is a name under tools/ or a path to a .json spec. A jobs folder holds one f
 file ARGS with the command line. Profiles: run with DOS16_PROFILE=dir (DOS tools) or MSC7_PROFILE=dir (Win32 tools).
 env: DOSBOX (reference for DOS tools; also needed by nothing else), UC (unpacked unicorn wheel for the target).
 Builds contain translated code of YOUR copy of the tool: do not publish them or the .deps folder."""
-import atexit, argparse, fnmatch, glob, hashlib, inspect, json, os, re, shutil, subprocess, sys, collections, tempfile, time
+import calendar, atexit, argparse, fnmatch, glob, hashlib, inspect, json, os, re, shutil, subprocess, sys, collections, tempfile, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT + '/recomp')
 
@@ -131,6 +131,8 @@ def cflags_for(t):
     .ilk window aliased into it (native/modules.c)"""
     flags = t.spec.get('cflags', [])
     if t.target.endswith('x86') and '-DMASK=0x7fffffffu' in flags:
+        if any(f.startswith('-DLAST_ADDRESS=') for f in flags):         # LINK 7.10: another address, clear of the stack in 512 MB
+            return ['-DMASK=0x1fffffffu' if f == '-DMASK=0x7fffffffu' else f for f in flags] + ['-DILK_WINDOW', '-DILK_WINDOW_7']
         return ['-DMASK=0xfffffffu' if f == '-DMASK=0x7fffffffu' else f for f in flags] + ['-DILK_WINDOW']
     return list(flags)
 
@@ -191,7 +193,7 @@ def build(t, install):
         compile_(B + '/tables.c', B + '/tables.o')
         compile_('native/pass.c', B + '/pass.o'); compile_('native/petool.c', B + '/main.o')
     libs = [f'{uc}/unicorn/lib/unicorn.dll'] if win else [f'{uc}/unicorn/lib/libunicorn.a', '-lpthread', '-lm']
-    sh(cc + ['-static', '-o', t.exe] + objs + libs)
+    sh(cc + ['-static', *(['-Wl,--no-insert-timestamp'] if win else []), '-o', t.exe] + objs + libs)     # the same code gives the same file
     if win: shutil.copy(libs[0], B)
     print('built', t.exe)
 
@@ -199,7 +201,10 @@ def build_modules(t, install, B, compile_):
     """a program split into DLLs: each module is lifted for its own base (native/modules.c loads them there)"""
     from kernel32 import ARGBYTES
     rows, decls = [], []
-    for file, base in t.spec['modules']:
+    extra = [m for m in t.spec.get('optional_modules', []) if os.path.exists(os.path.join(install, m[0]))]      # parts not every copy of the tool has
+    for m in t.spec.get('optional_modules', []):
+        if m not in extra: print(f'{t.name}: no {m[0]} in this copy, so the program is built without it')
+    for file, base in t.spec['modules'] + extra:
         stem = os.path.splitext(os.path.basename(file))[0].upper(); n = ident(stem); base = int(base, 16)
         exe, c, addr = os.path.join(install, file), f'{B}/gen/{n}.c', f'{t.db}/{stem}.addr'
         if not os.path.exists(exe): die(f'{exe} not found')
@@ -218,7 +223,7 @@ def build_modules(t, install, B, compile_):
         'const Pass passes[] = {{0, 0, 0, 0, 0}}; const int npasses = 0;', 'const Export exports_[] = {{0, 0}}; const int nexports = 0;',
         'int run_dos16(const char *tool, const char *tail) { (void)tail; die("%s is 16-bit: not part of this build", tool); return 250; }']) + '\n')
     compile_(B + '/tables.c', B + '/tables.o')
-    compile_('native/pass.c', B + '/pass.o', ['-DPE_MODULES'])
+    compile_('native/pass.c', B + '/pass.o', ['-DPE_MODULES']); compile_('native/fault.c', B + '/fault.o')
 
 # ---------------------------------------------------------------- jobs and running
 def jobs_in(path):
@@ -365,7 +370,21 @@ def wine_prefix(t, install, out):
     if os.path.lexists(pfx + '/dosdevices/d:'): os.remove(pfx + '/dosdevices/d:')
     os.symlink(d, pfx + '/dosdevices/d:'); os.makedirs(d)
     subprocess.Popen(['wineserver', '-p60'], env=env).wait(); stop_wine_at_exit(env)
+    if 'reference_temp' in t.spec: set_temp(t.spec['reference_temp'], env)
     return {**env, **dll_overrides(t.spec), **ram_shim(t.spec)}, d
+
+def set_temp(folder, env):
+    """The temporary folder the original sees: Wine takes it from the registry. The host's is D:\\, and Visual C++ 7.1
+    stores the names of its temporary files between the records it later sorts by address (docs/quirks.md)."""
+    for name in ('TEMP', 'TMP'):
+        subprocess.run(['wine', 'reg', 'add', 'HKCU\\Environment', '/v', name, '/t', 'REG_SZ', '/d', folder, '/f'], env=env, capture_output=True, check=True)
+
+def reference_source(spec):
+    """the code that runs the original, for the cache key: a line that only acts on a key the spec lacks is left out, so
+    that adding it does not throw away what is stored for every other tool"""
+    text = inspect.getsource(wine_prefix)
+    if 'reference_temp' in spec: return text + inspect.getsource(set_temp)
+    return ''.join(l for l in text.splitlines(True) if 'reference_temp' not in l)
 
 def ram_shim(spec):
     """LD_PRELOAD that shows the original a machine with reference_ram_mb of memory (tools/ram64.c), or nothing"""
@@ -408,7 +427,7 @@ class RefCache:
         self.off = bool(os.environ.get('NO_REF_CACHE'))
         self.root = os.environ.get('REF_CACHE') or os.path.join(ROOT, '.deps', 'refcache')
         if self.off: return
-        h = hashlib.sha256(json.dumps(t.spec, sort_keys=True).encode() + (inspect.getsource(ref) + inspect.getsource(wine_prefix) + inspect.getsource(run_wine) + inspect.getsource(ram_shim) + inspect.getsource(copy_job) + inspect.getsource(date_inputs)).encode())
+        h = hashlib.sha256(json.dumps(t.spec, sort_keys=True).encode() + (inspect.getsource(ref) + reference_source(t.spec) + inspect.getsource(run_wine) + inspect.getsource(ram_shim) + inspect.getsource(copy_job) + inspect.getsource(date_inputs)).encode())
         h.update(f'{INPUT_CLOCK} {os.environ.get("TZ", "")}'.encode())
         if t.kind == 'dos16':
             box = os.environ.get('DOSBOX') or shutil.which('dosbox') or die('set DOSBOX')
@@ -434,6 +453,18 @@ class RefCache:
             return m['rc'], read('stdout'), {n: read(i) for i, n in enumerate(m['files'])}, m['when']
         except (OSError, ValueError, KeyError): return None
 
+    def passed(self, job, build):
+        """how this very program (see pass_key) counted when it last matched on this job, or None"""
+        try:
+            with open(f'{self.path(job)}/pass-{build}') as o: return o.read() or None
+        except (OSError, AttributeError): return None
+
+    def note_pass(self, job, build, how):
+        if self.off or not build: return
+        try:
+            with open(f'{self.path(job)}/pass-{build}', 'w') as o: o.write(how)
+        except OSError: pass
+
     def put(self, job, orig):
         if self.off: return
         d = self.path(job)
@@ -447,11 +478,11 @@ class RefCache:
         try: os.rename(tmp, d)
         except OSError: shutil.rmtree(tmp, ignore_errors=True)       # another run stored it first
 
-def originals(t, install, jobs, out):
+def originals(t, install, jobs, out, quick=0):
     """(job, result) for every job, running the original only for those not in the cache"""
     ref = reference_dos if t.kind == 'dos16' else reference_wine
     cache = RefCache(t, install, ref)
-    have = {job: cache.get(job) for job in jobs_in(jobs)}
+    have = {job: cache.get(job) for job in sample(jobs_in(jobs), quick)}
     todo = [job for job, r in have.items() if r is None]
     print(f'{len(have)} jobs, {len(todo)} need the original run', flush=True)
     for job, r in have.items():
@@ -466,10 +497,99 @@ def mask(t, data, when=None):
         if data[h:h + 4] == b'PE\0\0': data = data[:h + 8] + bytes(4) + data[h + 12:]
     if 'coff-timestamp' in t.spec.get('volatile', []) and data[:2] == b'\x4c\x01':     # an i386 object file
         data = data[:4] + bytes(4) + data[8:]
+    if 'coff-timestamp' in t.spec.get('volatile', []) and data[:4] == b'\0\0\xff\xff' and data[8:12] == data[0x24:0x28]:   # a /GL object: the time, twice
+        data = data[:8] + bytes(4) + data[12:0x24] + bytes(4) + data[0x28:]
     if 'tlib-dictionary-tail' in t.spec.get('volatile', []) and data[:1] == b'\xf0' and data[-4:-2] == b'\xff\xff':
         data = data[:-2] + bytes(2)          # TLIB /E ends the file two bytes after the last list, with leftover memory
+    if 'pdb-id' in t.spec.get('volatile', []): data = mask_pdb_id(data)
+    if 'link-temp-names' in t.spec.get('volatile', []): data = mask_link_temp(data)
+    if 'pdb2-pointers' in t.spec.get('volatile', []): data = mask_pdb2(data)
+    if 'pch-image' in t.spec.get('volatile', []): data = mask_pch(data)
     if 'link-clock' in t.spec.get('volatile', []): data = mask_clock(data, when)
+    if 'dos-clock' in t.spec.get('volatile', []): data = mask_dos_clock(data, when)
     if 'cv-segmap-write' in t.spec.get('volatile', []): data = mask_segmap_write(data)
+    return data
+
+LINK_TEMP = re.compile(rb'(lnk)([0-9a-f]{1,4})(\.tmp)', re.I)
+def mask_link_temp(data): return LINK_TEMP.sub(lambda m: m[1].lower() + b'0' * len(m[2]) + m[3].lower(), data)
+def plain_names(t, files):
+    """a temporary file LINK leaves behind has a random number in its name"""
+    if 'link-temp-names' not in t.spec.get('volatile', []): return files
+    return {LINK_TEMP.sub(rb'\1\3', f.encode()).decode(): v for f, v in files.items()}
+
+def blank_msf_tails(data):
+    """The rest of a stream's last page in a format 7.00 .PDB is whatever was in memory: blank it."""
+    if not data.startswith(b'Microsoft C/C++ MSF 7.00') or len(data) < 56: return data
+    num = lambda x, at: int.from_bytes(x[at:at + 4], 'little')
+    page, size, where = num(data, 32), num(data, 44), num(data, 52); count = lambda n: (n + page - 1) // page
+    if page not in (512, 1024, 2048, 4096) or len(data) % page: return data
+    folder = b''.join(data[r * page:(r + 1) * page] for r in (num(data, where * page + 4 * k) for k in range(count(size))))
+    streams = num(folder, 0); at = 4 + 4 * streams; out = bytearray(data)
+    for k in range(streams):
+        long = num(folder, 4 + 4 * k); long = 0 if long == 0xffffffff else long; n = count(long)
+        if long % page:
+            start = num(folder, at + 4 * (n - 1)) * page
+            out[start + long % page:start + page] = bytes(page - long % page)
+        at += 4 * n
+    return bytes(out)
+
+def mask_pdb_id(data):
+    """LINK 7.10 gives each new PDB a random id (UuidCreate) and copies it into the program's RSDS record and the .ILK.
+    Blank those 16 bytes: after RSDS in a program, after the PDB's version, time and age elsewhere, with that time.
+    Visual C++ 7.1 does the same under /Zi and names the id in the object."""
+    if data[:2] == b'MZ': return re.sub(rb'RSDS.{16}(?=....[ -~]+\0)', b'RSDS' + bytes(16), data, flags=re.S)
+    if data[:32].startswith((b'Microsoft C/C++ MSF 7.00', b'Microsoft Linker Database')):
+        data = blank_msf_tails(data)
+        data = re.sub(rb'(\x94\x2e\x31\x01).{4}([\x01-\xff]\0\0\0).{16}', lambda m: m[1] + bytes(4) + m[2] + bytes(16), data, flags=re.S)
+        # an earlier copy of the same block, in a page the file has given up
+        return re.sub(rb'(\x08\0\0\0).{4}([\x01-\xff]\0\0\0).{16}(?=.{4}/names\0)', lambda m: m[1] + bytes(4) + m[2] + bytes(16), data, flags=re.S)
+    if data[:2] == b'\x4c\x01':                 # an object that names its .PDB (LF_TYPESERVER2)
+        return re.sub(rb'\x15\x15.{16}(?=[\x01-\xff]\0\0\0[ -~]+\.pdb\0)', b'\x15\x15' + bytes(16), data, flags=re.S | re.I)
+    return data
+
+def mask_pdb2(data):
+    """Visual C++ 5 and 6 debug databases (format 2.00). The directory keeps a pointer into the compiler's memory beside
+    the size of each stream, and the first stream the time the file was made. Blank those: the pointers in the directory's
+    own pages and in earlier copies of it, which are pages no stream owns now."""
+    if data[:2] == b'\x4c\x01':                 # an object that names its .PDB (LF_TYPESERVER): the same time
+        return re.sub(rb'(\0\x16\0).{4}(?=.\0\0\0[\x05-\xff][ -~]+\.pdb)', lambda m: m[1] + bytes(4), data, flags=re.S | re.I)
+    if not data.startswith(b'Microsoft C/C++ program database 2.00'): return data
+    num = lambda x, at, n: int.from_bytes(x[at:at + n], 'little')
+    page, size = num(data, 0x2c, 4), num(data, 0x34, 4); count = lambda n: (n + page - 1) // page
+    root = [num(data, 0x3c + 2 * k, 2) for k in range(count(size))]
+    where = b''.join(data[r * page:(r + 1) * page] for r in root); streams = num(where, 0, 2); at = 4 + 8 * streams; owned, tails = set(), []
+    for k in range(streams):
+        long = num(where, 4 + 8 * k, 4); long = 0 if long == 0xffffffff else long; n = count(long)
+        if k and long % page: tails.append((num(where, at + 2 * (n - 1), 2) * page, long % page))
+        if k: owned |= {num(where, at + 2 * j, 2) for j in range(n)}       # stream 0 is the directory before this one
+        at += 2 * n
+    out = bytearray(data); out[0x38:0x3c] = bytes(4)
+    for start, used in tails: out[start + used:start + page] = bytes(page - used)          # past the end of a stream: whatever was there
+    for r in range(1, len(data) // page):
+        n = num(data, r * page, 2)
+        if r in owned or not n or num(data, r * page + 2, 2) and r not in root: continue
+        if r in root[1:]: continue                                # a second page holds page numbers
+        for k in range(min(n, page // 8 - 1)): out[r * page + 8 + 8 * k:r * page + 12 + 8 * k] = bytes(4)
+    return re.sub(rb'(\x2c\xba\x30\x01|\xf3\x91\x30\x01).{4}(?=.\0\0\0)', lambda m: m[1] + bytes(4), bytes(out), flags=re.S)
+
+def mask_pch(data):
+    """A Visual C++ precompiled header is a copy of the compiler's memory: its pointers follow the addresses of the
+    compiler's DLLs and of its heap. In 5.0 and 6.0 it also holds the .PDB, packed, and the lengths of what follows change
+    with those pointers. So only the front of the file and its size in pages can be compared. tools/checks/pch.py
+    checks what counts, the objects made with it. The object that belongs to it repeats a signature that is random."""
+    if data.startswith((b'Microsoft C/C++ MSF 7.00', b'Microsoft C/C++ program database 2.00')): return re.sub(rb'(\.pch\0).{4}(?=\xff\0\0\0|\0{4})', lambda m: m[1] + bytes(4), data, flags=re.S | re.I)
+    if data[:5] == b'VCPCH': return data[:0x44] + b' %d' % (len(data) >> 12)
+    if data[:2] == b'\x4c\x01':                 # S_OBJNAME, and the LF_PRECOMP and LF_ENDPRECOMP records of /Z7
+        def objname(m):                          # and the bytes that fill the record after the name, which nothing sets
+            fill = int.from_bytes(m[1], 'little') + 2 - len(m[0])
+            return m[1] + b'\x01\x11' + bytes(4) + m[2] + (bytes(fill) if 0 < fill < 4 else b'')
+        out, at = b'', 0
+        for m in re.finditer(rb'(..)\x01\x11.{4}([ -~]+\.obj\0)', data, flags=re.S | re.I):
+            new = objname(m); out += data[at:m.start()] + new; at = m.start() + len(new)
+        data = out + data[at:]
+        data = re.sub(rb'\x09\0.{4}(?=[\x05-\xff][ -~]+\.obj)', b'\x09\0' + bytes(4), data, flags=re.S | re.I)      # its older form
+        data = re.sub(rb'(\x09\x15.{8}).{4}(?=[ -~]+\.obj\0)', lambda m: m[1] + bytes(4), data, flags=re.S | re.I)
+        data = re.sub(rb'\x06\0\x14\0.{4}', b'\x06\0\x14\0' + bytes(4), data, flags=re.S)
     return data
 
 def mask_segmap_write(data):
@@ -505,6 +625,18 @@ def mask_clock(data, when=None):
         if clock(int.from_bytes(data[i:i + 4], 'little')): out[i:i + 4] = bytes(4)
     return bytes(out)
 
+def mask_dos_clock(data, when=None):
+    """ILINK32's helper for Delphi (LNKDFM50) stamps the resource folders with the time as DOS packs it. Blank a word that
+    is such a time within the hour before the original ran, on a word boundary only."""
+    now = when or int(time.time()); out = bytearray(data)
+    for i in range(0, len(data) - 3, 4):
+        d, t = int.from_bytes(data[i + 2:i + 4], 'little'), int.from_bytes(data[i:i + 2], 'little')
+        if not (d >> 5 & 15 and d & 31): continue
+        try: v = calendar.timegm((1980 + (d >> 9), d >> 5 & 15, d & 31, t >> 11, t >> 5 & 63, (t & 31) * 2))
+        except ValueError: continue
+        if now - 3600 <= v <= now + 60: out[i:i + 4] = bytes(4)
+    return bytes(out)
+
 def console(t, s):
     """console output as verify compares it"""
     s = s.replace(b'\r', b'')                  # RC /v prints its temporary files, named after the process id
@@ -512,24 +644,42 @@ def console(t, s):
 
 def dll_overrides(spec):
     """make Wine load the DLLs that were translated in place of its own"""
-    own = [os.path.splitext(os.path.basename(f))[0].lower() for f, _ in spec.get('modules', []) if f.upper().endswith('.DLL')]
+    own = [os.path.splitext(os.path.basename(f))[0].lower() for f, _ in spec.get('modules', []) + spec.get('optional_modules', []) if f.upper().endswith('.DLL')]
     return {'WINEDLLOVERRIDES': ','.join(own) + '=n'} if own else {}
 
-def verify(t, install, jobs, keep=None):
+def pass_key(t):
+    """Names a build together with the code that judges it. A job it matched on need not run again until one changes.
+    RERUN=1, or any variable that changes how the program runs, turns this off."""
+    if any(os.environ.get(v) for v in ('RERUN', 'NO_REF_CACHE', 'MSC7_INTERP', 'DOS16_INTERP', 'HOSTENV')): return None
+    h = hashlib.sha256()
+    for f in [t.exe] + sorted(glob.glob(os.path.dirname(t.exe) + '/*.dll')):
+        with open(f, 'rb') as o: h.update(hashlib.sha256(o.read()).digest())
+    for fn in (verify, run_native, native_env, console, mask, mask_clock, mask_segmap_write, mask_pdb_id, snapshot): h.update(inspect.getsource(fn).encode())
+    return h.hexdigest()[:32]
+
+def sample(jobs, n):
+    """n jobs spread evenly over the set, since generators cycle through their kinds in order"""
+    return jobs if not n or n >= len(jobs) else [jobs[(2 * i + 1) * len(jobs) // (2 * n)] for i in range(n)]
+
+def verify(t, install, jobs, keep=None, quick=0):
     install = t.install(install)
     if not os.path.exists(t.exe): die('not built yet')
     out = os.path.abspath(keep or tempfile.mkdtemp(prefix='verify'))
     if keep: shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out, exist_ok=True)
-    cmd, env = native_env(t, out, TOOLSET=install)
+    started = None                                              # a Windows build's Wine prefix takes a while: only if needed
+    build, known = None if keep else pass_key(t), 0
     count = collections.Counter()
-    for job, orig, cache in originals(t, install, jobs, out):
+    for job, orig, cache in originals(t, install, jobs, out, quick):
         name = os.path.basename(job)
+        how = build and orig and cache.passed(job, build)
+        if how: count[how] += 1; known += 1; continue
+        cmd, env = started = started or native_env(t, out, TOOLSET=install)
         if orig is None: count['original hung'] += 1; print(f'{name}: the original did not finish'); continue
         work = f'{out}/native/{name}'
         rc, stdout, err = run_native(t, install, job, work, cmd, env)
         rc0, stdout0, files0, when = orig
-        files = snapshot(work)
+        files, files0 = plain_names(t, snapshot(work)), plain_names(t, files0)
         diff = [f for f in sorted(set(files) | set(files0)) if f not in files or f not in files0 or mask(t, files[f], when) != mask(t, files0[f], when)]
         if console(t, stdout) != console(t, stdout0):
             diff.append('console output')
@@ -543,13 +693,14 @@ def verify(t, install, jobs, keep=None):
             print(f'  {name}/{f}: sizes {len(x)}/{len(y)}, {len(at)} bytes differ' + ''.join(f'; 0x{i:x}: {x[i:i+4].hex()}/{y[i:i+4].hex()}' for i in at[:4]))
         if diff: count['DIFFERENT'] += 1; print(f'{name} [{args_of(job)}] differs in {", ".join(diff)}: {(err or stdout.decode(errors="replace")).strip()[-200:]}')
         else:
-            count['same' if set(files) - {f.upper() for f in os.listdir(job)} else 'same, no new file'] += 1
-            cache.put(job, orig)
+            how = 'same' if set(files) - {f.upper() for f in os.listdir(job)} else 'same, no new file'
+            count[how] += 1; cache.put(job, orig); cache.note_pass(job, build, how)
+    if known: print(f'{known} of these matched before with this same build and were not run again')
     print(dict(count))
     if os.path.isdir(out + '/prefix'):                  # stop its wineserver, which would hold a caller's pipe open
         subprocess.run(['wineserver', '-k'], env={'PATH': '/usr/bin:/bin', 'WINEPREFIX': out + '/prefix'}, capture_output=True)
         shutil.rmtree(out + '/prefix', ignore_errors=True)
-    drop_native_prefix(out, env)
+    if started: drop_native_prefix(out, started[1])
     if not keep: shutil.rmtree(out, ignore_errors=True)
     return count['DIFFERENT']
 
@@ -567,7 +718,7 @@ def main():
         p = add(name, 'tool', 'install', *more); p.add_argument('--target', default='linux-x64', choices=list(TARGETS))
         if name == 'aot': p.add_argument('--rounds', type=int, default=4)
         if name == 'run': p.add_argument('--out', default=None); p.add_argument('--profile')
-        if name == 'verify': p.add_argument('--keep')
+        if name == 'verify': p.add_argument('--keep'); p.add_argument('--quick', type=int, default=0, help='only this many jobs, spread over the set')
     p = add('merge', 'tool'); p.add_argument('dirs', nargs='+'); add('status', 'tool')
     o = a.parse_args()
     if o.cmd == 'inspect':
@@ -601,7 +752,7 @@ def main():
         elif o.cmd == 'run': sys.exit(run(t, o.install, o.jobs, o.out or t.work + '/out', o.profile) > 0)
         elif o.cmd == 'aot': aot(t, o.install, o.jobs, o.rounds)
         elif o.cmd == 'merge': print(merge(t, o.dirs), 'new')
-        elif o.cmd == 'verify': sys.exit(verify(t, o.install, o.jobs, o.keep) > 0)
+        elif o.cmd == 'verify': sys.exit(verify(t, o.install, o.jobs, o.keep, o.quick) > 0)
         elif o.cmd == 'status':
             for f in sorted(glob.glob(t.db + '/*')): print(f'{os.path.basename(f)}: {sum(1 for _ in open(f))} entries')
 if __name__ == '__main__': main()

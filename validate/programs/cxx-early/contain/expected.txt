@@ -1,0 +1,14 @@
+size after 100 push  100 (want 100)
+sum 0..99            4950 (want 4950)
+last popped          90 (want 90)
+size after pops      90 (want 90)
+sum 0..89            4005 (want 4005)
+front after insert   999 (want 999)
+second after insert  0 (want 0)
+size after insert    91 (want 91)
+list    kiwi fig apple pear
+reversed pear apple fig kiwi
+joined length        19 (want 19)
+raw size             3 (want 3)
+raw order alpha beta gamma
+failures: 0

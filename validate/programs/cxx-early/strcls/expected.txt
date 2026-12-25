@@ -1,0 +1,30 @@
+shares after copy      2 (want 2)
+live reps              1 (want 1)
+shares after set       1 (want 1)
+copies after set       1 (want 1)
+a                      alpha
+b                      Alpha
+live after set         2 (want 2)
+live with empty        3 (want 3)
+live after assign      2 (want 2)
+shares a with c        2 (want 2)
+c                      alphaAlpha
+shares a after append  1 (want 1)
+live in scope          3 (want 3)
+copies unchanged       1 (want 1)
+live after scope       2 (want 2)
+a self append          alphaalpha
+live after self        2 (want 2)
+copies in loop         1 (want 1)
+t                      abcdefghij
+s                      0000000000
+s shares               1 (want 1)
+equal to t             1 (want 1)
+unequal to s           0 (want 0)
+live with words        5 (want 5)
+joined                 onetwothreefour
+joined length          15 (want 15)
+letter e count         3 (want 3)
+live after delete      1 (want 1)
+live total             6 (want 6)
+failures: 0

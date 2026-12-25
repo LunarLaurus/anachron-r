@@ -1,0 +1,11 @@
+open grid found            got 1 want 1 ok
+open grid cost             got 38 want 38 ok
+open grid nodes            got 39 want 39 ok
+wall with gap found        got 1 want 1 ok
+wall detour cost           got 53 want 53 ok
+wall detour nodes          got 54 want 54 ok
+wall route valid           got 1 want 1 ok
+sealed goal unreachable    got 0 want 0 ok
+random maps: 78 reached, 0 disagreements
+A* agrees with Dijkstra    got 0 want 0 ok
+path: all checks passed

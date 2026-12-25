@@ -1,0 +1,6 @@
+huffman round trips, 4 data sets
+text     5000 symbols  20 distinct, longest code  6,  19681 bits, 3.9 bits each, round trip ok
+skewed   4000 symbols  65 distinct, longest code  8,  20331 bits, 5.0 bits each, round trip ok
+single    300 symbols   1 distinct, longest code  1,    300 bits, 1.0 bits each, round trip ok
+uniform  2560 symbols 256 distinct, longest code  8,  20480 bits, 8.0 bits each, round trip ok
+4 of 4 data sets round tripped

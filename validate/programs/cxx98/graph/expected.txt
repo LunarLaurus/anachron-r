@@ -1,0 +1,15 @@
+dijkstra from 0: 0 7 9 20 20 11
+dist to node 3                 20 (want 20) ok
+dist to node 4                 20 (want 20) ok
+dist to node 5                 11 (want 11) ok
+minimum tree weight 33 over 5 edges
+mst weight                     33 (want 33) ok
+mst edge count                 5 (want 5) ok
+task order: 4 5 0 2 3 1
+task order is acyclic          1 (want 1) ok
+first task is 4                4 (want 4) ok
+last task is 1                 1 (want 1) ok
+cycle detected                 0 (want 0) ok
+generated: 60 edges, 35 reachable, farthest 55, tree 262 over 34 edges
+dijkstra agrees with bellman-ford 0 (want 0) ok
+0 check(s) failed

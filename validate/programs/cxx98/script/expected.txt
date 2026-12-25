@@ -1,0 +1,19 @@
+  in the hall you see: lamp
+  taken: lamp
+  no key here
+  you walk east to the garden
+  taken: key
+  you walk west to the hall
+  gold = 20
+  you walk north to the cellar
+  taken: coin
+  dropped: lamp
+  bag holds 2 item(s) key coin
+  no exit down from the cellar
+  you walk up to the hall
+  no lamp here
+  unknown command: dance
+  you say: all done
+steps 33, errors 4, gold 20
+room hall, lamp in cellar, bag 2
+script checks passed

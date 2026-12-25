@@ -1,0 +1,9 @@
+u32 byte 0                 got 1 want 1 ok
+u32 byte 3                 got 4 want 4 ok
+adler Wikipedia            got 300286872 want 300286872 ok
+no overflow                got 0 want 0 ok
+decoded 5 items, group sum 3825537274
+decoded 5 items, group sum 3825537274
+file is corrupt at offset 114
+truncated file             got 1 want 1 ok
+chunk: all checks passed

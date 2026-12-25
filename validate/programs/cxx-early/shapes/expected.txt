@@ -1,0 +1,17 @@
+0 circle area  75
+1 circle area  48
+2 rect   area  16
+3 rect   area  49
+4 circle area  27
+5 rect   area 100
+6 circle area  27
+total area 342
+row 0 -xxx..x
+row 1 x-.x..x
+row 2 x.-...x
+row 3 xx.-..x
+row 4 ....-x.
+row 5 ....x-.
+row 6 xxxx..-
+overlapping pairs 9 of 21
+failures: 0

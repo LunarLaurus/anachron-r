@@ -1,0 +1,48 @@
+construct device card
+construct reader part
+construct writer part
+construct read-writer
+ping through Device*           17 (want 17) ok
+ping through Reader*           17 (want 17) ok
+ping through Writer*           17 (want 17) ok
+read through Reader*           42 (want 42) ok
+write through Writer*          105 (want 105) ok
+live devices 1
+delete through Writer*
+destroy read-writer
+destroy writer part
+destroy reader part
+destroy device card
+live devices after delete 0
+standalone reader
+construct device tape
+construct reader part
+solo ping                      1 (want 1) ok
+destroy reader part
+destroy device tape
+delete through Device*
+construct device disk
+construct reader part
+construct writer part
+construct read-writer
+destroy read-writer
+destroy writer part
+destroy reader part
+destroy device disk
+construct device printer
+construct writer part
+writer ping                    2 (want 2) ok
+write 1                        101 (want 101) ok
+destroy writer part
+destroy device printer
+construct device local
+construct reader part
+construct writer part
+construct read-writer
+stack ping                     17 (want 17) ok
+destroy read-writer
+destroy writer part
+destroy reader part
+destroy device local
+no leaked devices              0 (want 0) ok
+10 of 10 checks passed

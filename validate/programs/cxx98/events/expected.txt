@@ -1,0 +1,19 @@
+listeners: 4
+  [key] key a
+  [key] key k
+  door is open
+  [tick] tick 1
+  [damage] damage 4
+  hp now 6
+  [damage] damage 7
+  hp now -1
+  [tick] tick 2
+  countdown finished
+  [damage] damage 1
+  [key] key k
+  door is closed
+  [death] hero died
+handled 9 events, listeners left 3
+keys 3, ticks 2, damage 3, deaths 1
+hp -1, door toggles 2, door open 0
+event checks passed

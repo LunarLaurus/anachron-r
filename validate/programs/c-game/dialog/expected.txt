@@ -1,0 +1,22 @@
+root width                 got 72 want 72 ok
+root height                got 46 want 46 ok
+hbox width                 got 66 want 66 ok
+hbox height                got 14 want 14 ok
+button a x                 got 4 want 4 ok
+button b x                 got 38 want 38 ok
+button c x (centred)       got 6 want 6 ok
+button c y                 got 31 want 31 ok
+hit inside b               got 1 want 1 ok
+hit on root edge           got 1 want 1 ok
+miss outside               got 1 want 1 ok
+focusable buttons          got 3 want 3 ok
+four Tabs focus            got 1 want 1 ok
+enter on last button       got 1 want 1 ok
+callback result            got 1 want 1 ok
+callback presses           got 1 want 1 ok
+queue full                 got 16 want 16 ok
+queue dropped              got 4 want 4 ok
+fifo order                 got 1 want 1 ok
+session: 59 enters, 64 presses, 250 dropped
+presses match handled      got 0 want 0 ok
+dialog: all checks passed

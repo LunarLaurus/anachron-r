@@ -1,0 +1,14 @@
+root (group)
+ship: lo (3.00, -1.00, -1.00) hi (5.00, 1.00, 1.00)
+engine: lo (3.50, 0.50, -0.50) hi (4.50, 1.50, 0.50)
+crate: lo (-3.00, 0.00, 0.00) hi (-2.00, 2.00, 1.00)
+lamp: lo (0.00, 5.00, 0.00) hi (0.00, 5.00, 0.00)
+tree depth 2, nodes 5
+engine world x             4.00 want 4.00 ok
+engine world y             1.00 want 1.00 ok
+crate lo x                 -3.00 want -3.00 ok
+crate hi y                 2.00 want 2.00 ok
+crate hi x                 -2.00 want -2.00 ok
+overlap: ship and engine
+pairs 1, visible 3
+0 check(s) failed

@@ -1,0 +1,20 @@
+tile 5,0                 got 3 want 3 ok
+tile 0,1                 got 5 want 5 ok
+wrap x -1                got 1 want 1 ok
+wrap y +MAP_H            got 0 want 0 ok
+cost rock                got 99 want 99 ok
+cost water               got 9 want 9 ok
+row 0 cost sum           got 432 want 432 ok
+view after +5 x          got 3 want 3 ok
+camera wraps to          got 2 want 2 ok
+camera negative wrap     got 37 want 37 ok
+camera y wrap            got 22 want 22 ok
+open radius 2 count      got 13 want 13 ok
+behind wall count        got 12 want 12 ok
+wall tile itself         got 1 want 1 ok
+hidden tile              got 0 want 0 ok
+view mismatches          got 0 want 0 ok
+view tile total          got 32000 want 32000 ok
+visible from (20,12) r6: 69 tiles
+viewer sees itself       got 1 want 1 ok
+tilemap: all checks passed

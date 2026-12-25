@@ -1,0 +1,16 @@
+program status     0 (want 0)
+print count        7 (want 7)
+printed value      42 (want 42)
+printed value      10 (want 10)
+printed value      -4 (want -4)
+printed value      1754 (want 1754)
+printed value      5 (want 5)
+printed value      23 (want 23)
+printed value      1 (want 1)
+error: division by zero
+divide status      1 (want 1)
+error: unexpected token
+syntax status      1 (want 1)
+error: undefined variable
+undefined status   1 (want 1)
+failures: 0

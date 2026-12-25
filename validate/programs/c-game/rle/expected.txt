@@ -1,0 +1,18 @@
+encode AAAAA length        got 2 want 2 ok
+encode AAAAA opcode        got 130 want 130 ok
+encode ABC length          got 4 want 4 ok
+encode AAAB opcode         got 128 want 128 ok
+encode AAAB tail           got 0 want 0 ok
+decode length              got 7 want 7 ok
+decode repeat              got 90 want 90 ok
+decode literal             got 121 want 121 ok
+truncated literal          got -1 want -1 ok
+output full                got -2 want -2 ok
+flat delta bytes           got 12 want 12 ok
+flat delta restores        got 1 want 1 ok
+round trip mismatches      got 0 want 0 ok
+delta chain bytes 705
+delta chain errors         got 0 want 0 ok
+full frame bytes 3120
+delta is smaller           got 1 want 1 ok
+rle: all checks passed

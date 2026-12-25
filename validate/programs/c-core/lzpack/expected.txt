@@ -1,0 +1,9 @@
+lz round trips, 6 kinds of data
+empty   in     0  packed     0    0%  round trip ok
+single  in     1  packed     2  200%  round trip ok
+runs    in  5000  packed   862   17%  round trip ok
+text    in  7000  packed  2720   38%  round trip ok
+noise   in  4000  packed  4500  112%  round trip ok
+period  in  6000  packed   716   11%  round trip ok
+6 of 6 kinds round tripped
+corrupt stream rejected: yes

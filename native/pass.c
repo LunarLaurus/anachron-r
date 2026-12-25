@@ -10,9 +10,36 @@
 #include "rt32.h"
 
 #define SIZE (MASK + 1u)
+/* where LINK maps its .ilk, for a 32-bit build (native/modules.c), and how much of that has memory behind it */
+#ifdef ILK_WINDOW_7
+#define WINDOW 0x4fff0000u
+#else
+#define WINDOW 0x43ff0000u
+#endif
+#define WINDOW_BACKED 0x04000000u
+/* The Windows a tool is told it runs on, as GetVersion gives it: build << 16 | minor << 8 | major. NT 4.0 unless the spec
+ * says otherwise. It matters: from 5.0 on, the 7.1 run-time takes its memory from HeapAlloc and not from a heap of its
+ * own, and Visual C++ 7.1 orders some functions by where their records lie (docs/quirks.md). */
+#ifndef LAST_ADDRESS                 /* the end of the address space as GetSystemInfo gives it: LINK 7.10 spaces its .ilk mappings by it */
+#define LAST_ADDRESS 0x7ffeffffu
+#endif
+#ifndef WINDOWS
+#define WINDOWS 0x05650004u
+#endif
 #define STUB (SIZE - 0x100000u)
+#ifndef HEAP
 #define HEAP 0x1000000u
+#endif
+/* LOW_STACK puts the stack below the program, where Windows has it. LINK 7.10 needs that: it compares records with the
+ * top byte of a stack address in their padding, and 0 there makes a relink drop the symbols it has already
+ * (docs/quirks.md). */
+#ifdef LOW_STACK
+#define STACK 0x1e0000u
+#define SPACE_END (SIZE - 0x1100000u)
+#else
 #define STACK (SIZE - 0x1000000u)
+#define SPACE_END (STACK - 0x100000u)
+#endif
 #define TEB 0x200000u
 #define CMD 0x210000u
 #define ENVA 0x211000u
@@ -21,6 +48,11 @@
 #define BAD 0xffffffffu
 #define FIXED_TIME 725000000            /* fixed clock, so output is reproducible */
 
+#ifdef PE_MODULES
+static int host_windows_x87 = 1;
+#else
+int host_windows_x87;              /* set by the drivers of Win32 tools; C 7.0 and VC 1.5 ran under a DOS extender */
+#endif
 static uint8_t *mem;
 static uint32_t *seen_addr; static size_t nseen, capseen;
 static void note_interpreted(uint32_t a) {
@@ -80,6 +112,16 @@ static void filetime(uint32_t p, time_t t) {
     uint64_t v = ((uint64_t)t + 11644473600ull) * 10000000ull;
     w32(p, (uint32_t)v); w32(p + 4, (uint32_t)(v >> 32));
 }
+/* a file's time, with the fraction of a second Windows keeps where the host's stat gives one */
+static void file_time(uint32_t p, const struct stat *st, const char *path, int fd) {
+    uint64_t v = ((uint64_t)st->st_mtime + 11644473600ull) * 10000000ull;
+#ifdef __linux__
+    v += (uint64_t)st->st_mtim.tv_nsec / 100; (void)path; (void)fd;
+#else       /* Windows itself knows: LINK compares this time with the one in its .ilk */
+    { uint64_t exact = host_file_time(path, fd); if (exact) v = exact; }
+#endif
+    w32(p, (uint32_t)v); w32(p + 4, (uint32_t)(v >> 32));
+}
 static void systime(uint32_t p, time_t t) {
     struct tm *g = gmtime(&t);
     w16(p, (uint16_t)(g->tm_year + 1900)); w16(p + 2, (uint16_t)(g->tm_mon + 1)); w16(p + 4, (uint16_t)g->tm_wday);
@@ -97,7 +139,7 @@ static uint32_t find_next(uint32_t h, uint32_t out) {
         if (stat(full, &st)) continue;
         memset(mem + (out & MASK), 0, 318);
         w32(out, S_ISDIR(st.st_mode) ? 0x10 : 0x20);
-        filetime(out + 4, st.st_mtime); filetime(out + 12, st.st_mtime); filetime(out + 20, st.st_mtime);
+        file_time(out + 4, &st, full, -1); file_time(out + 12, &st, full, -1); file_time(out + 20, &st, full, -1);
         w32(out + 32, (uint32_t)st.st_size);
         for (k = 0; e->d_name[k] && k < 259; k++) mem[(out + 44 + k) & MASK] = (uint8_t)(host_keep_case ? (unsigned char)e->d_name[k] : toupper((unsigned char)e->d_name[k]));
         return 1;
@@ -145,7 +187,7 @@ static const char *narrow(uint32_t a) {
     s[n] = 0; return s;
 }
 /* LoadStringA from the image's own string-table resources (blocks of 16 counted UTF-16 strings) */
-static uint32_t load_string(uint32_t id, uint32_t out, uint32_t max) {
+static uint32_t load_string(uint32_t id, uint32_t out, uint32_t max, int wide) {
     uint32_t rsrc = image_base + rsrc_rva, dir = rsrc, want[2], level, k, p;
     want[0] = 6; want[1] = id / 16 + 1;
     for (level = 0; level < 3; level++) {
@@ -162,6 +204,7 @@ static uint32_t load_string(uint32_t id, uint32_t out, uint32_t max) {
     {   uint32_t n = r32(p) & 0xffff, j;
         if (!max) return 0;
         if (n > max - 1) n = max - 1;
+        if (wide) { for (j = 0; j < n; j++) w16(out + 2 * j, (uint16_t)r32(p + 2 + 2 * j)); w16(out + 2 * n, 0); return n; }
         for (j = 0; j < n; j++) mem[(out + j) & MASK] = mem[(p + 2 + 2 * j) & MASK];
         mem[(out + n) & MASK] = 0; return n;
     }
@@ -217,7 +260,7 @@ static uint32_t api(const char *name, uint32_t sp) {
     if (IS("DeleteFileA")) { host_path(str(a[0]), path, sizeof path); if (getenv("KEEP")) return 1; return unlink(path) ? fail(2, 0) : 1; }
     if (IS("CloseHandle")) { int fd = fd_of(a[0]); if (a[0] >= 1024 || !files[a[0]]) return fail(6, 0); files[a[0]] = 0; if (fd > 2) close(fd); if (temp_of[a[0]]) { unlink(temp_of[a[0]]); free(temp_of[a[0]]); temp_of[a[0]] = NULL; } return 1; }
     if (IS("DuplicateHandle")) { int fd = fd_of(a[1]); if (fd < 0) return fail(6, 0); w32(a[3], newh(fd > 2 ? dup(fd) : fd)); return 1; }
-    if (IS("GetFileTime")) { struct stat st; if (fstat(fd_of(a[0]), &st)) return 0; for (k = 1; k < 4; k++) if (a[k]) filetime(a[k], st.st_mtime); return 1; }
+    if (IS("GetFileTime")) { struct stat st; if (fstat(fd_of(a[0]), &st)) return 0; for (k = 1; k < 4; k++) if (a[k]) file_time(a[k], &st, NULL, fd_of(a[0])); return 1; }
     if (IS("GetFileSize")) { struct stat st; int fd = fd_of(a[0]); if (fd < 0 || fstat(fd, &st)) return fail(6, BAD); if (a[1]) w32(a[1], (uint32_t)((uint64_t)st.st_size >> 32)); return (uint32_t)st.st_size; }
     if (IS("GetSystemTime")) { systime(a[0], FIXED_TIME); return 0; }
     if (IS("FileTimeToSystemTime")) { uint64_t v = r32(a[0]) | (uint64_t)r32(a[0] + 4) << 32; systime(a[1], (time_t)(v / 10000000ull - 11644473600ull)); return 1; }
@@ -253,7 +296,7 @@ static uint32_t api(const char *name, uint32_t sp) {
         w16(a[2], (uint16_t)(g->tm_hour << 11 | g->tm_min << 5 | g->tm_sec / 2)); return 1;
     }
     if (IS("GetSystemInfo")) {                                 /* one 386-class processor, 4 KB pages */
-        memset(str(a[0]), 0, 36); w32(a[0] + 4, 0x1000); w32(a[0] + 8, 0x10000); w32(a[0] + 12, 0x7ffeffffu);
+        memset(str(a[0]), 0, 36); w32(a[0] + 4, 0x1000); w32(a[0] + 8, 0x10000); w32(a[0] + 12, LAST_ADDRESS);
         w32(a[0] + 16, 1); w32(a[0] + 20, 1); w32(a[0] + 24, 586); w32(a[0] + 28, 0x10000); return 0;
     }
     if (IS("GetVolumeInformationA")) {                         /* an NTFS volume, so names keep their case */
@@ -282,7 +325,7 @@ static uint32_t api(const char *name, uint32_t sp) {
     }
     if (IS("MessageBoxA")) { fprintf(stderr, "%s: %s\n", str(a[2]), str(a[1])); return 1; }
     /* what Borland C++ 5.5.1's run-time adds */
-    if (IS("LoadStringA")) return load_string(a[1], a[2], a[3]);
+    if (IS("LoadStringA") || IS("LoadStringW")) return load_string(a[1], a[2], a[3], IS("LoadStringW"));
     if (IS("CreateFileW") || IS("GetFileAttributesW")) {
         uint32_t t = 0x2000000u - 0x1000u;                     /* a scratch spot below the stack for the narrowed name */
         snprintf(str(t), 700, "%s", narrow(a[0]));
@@ -292,15 +335,27 @@ static uint32_t api(const char *name, uint32_t sp) {
     if (IS("TlsGetValue")) { lasterr = 0; return a[0] < 64 ? tls[a[0]] : 0; }
     if (IS("TlsSetValue")) { if (a[0] >= 64) return 0; tls[a[0]] = a[1]; return 1; }
     if (IS("TlsFree")) return 1;
-    if (IS("LocalAlloc")) { uint32_t n = (a[1] + 15) & ~15u, p; if (brk_ + n + 16 > STACK - 0x100000) return fail(8, 0); p = brk_ + 8; brk_ += n + 16; w32(p - 8, a[1]); return p; }
+    if (IS("LocalAlloc")) { uint32_t n = (a[1] + 15) & ~15u, p; if (brk_ + n + 16 > SPACE_END) return fail(8, 0); p = brk_ + 8; brk_ += n + 16; w32(p - 8, a[1]); return p; }
     if (IS("LocalFree")) return 0;
     if (IS("LoadLibraryExA")) return fail(126, 0);
     if (IS("GetOEMCP")) return 437;
     if (IS("GetThreadLocale")) return 0x409;
     if (IS("GetCPInfo")) { memset(str(a[1]), 0, 20); w32(a[1], 1); mem[(a[1] + 4) & MASK] = '?'; return 1; }
     if (IS("GetLocaleInfoA") || IS("GetLocaleInfoW")) {        /* English (United States), for setlocale */
+        /* what Windows gives for 0x01 to 0x57 and from 0x1001. A question left open is not harmless: the C run-time takes
+           the failure for a null pointer (docs/quirks.md). */
+        static const char *const low[] = {
+        "0409", "English (United States)", "ENU", "English", "1", "United States", "USA", "United States", "0409", "1", "437", ",", "1", ".", ",",
+        "3;0", "2", "1", "0123456789", "$", "USD", ".", ",", "3;0", "2", "2", "0", "0", "/", ":", "M/d/yyyy", "dddd, MMMM d, yyyy", "0", "0", "0", "1",
+        "0", "0", "0", "AM", "PM", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "Mon", "Tue", "Wed", "Thu", "Fri",
+        "Sat", "Sun", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December", "Jan",
+        "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "", "-", "3", "0", "1", "0", "1", "0" };
+        static const char *const high[] = {
+        "English", "United States", "h:mm:ss tt", "1252", "0", "MMMM yyyy", "US Dollar", "US Dollar", "1", "1", "0", "6", "0", "", "", "1", "10000",
+        "037", "Default", "1" };
         uint32_t id = a[1] & 0xffff;
-        const char *v = id == 0x1001 ? "English" : id == 0x1002 ? "United States" : id == 0x1004 ? "1252" : id == 0xb ? "437" : 0;
+        const char *v = id - 1 < sizeof low / sizeof *low ? low[id - 1] : id - 0x1001 < sizeof high / sizeof *high ? high[id - 0x1001] :
+                        id == 0x59 ? "en" : id == 0x5a ? "US" : 0;
         size_t j, n;
         if (!v) return fail(87, 0);
         n = strlen(v) + 1;
@@ -326,7 +381,7 @@ static uint32_t api(const char *name, uint32_t sp) {
     }
     if (IS("GetSystemTimeAsFileTime")) { filetime(a[0], FIXED_TIME); return 0; }
     if (IS("GetTimeZoneInformation")) { memset(str(a[0]), 0, 172); return 0; }
-    if (IS("GetVersionExA")) { w32(a[0] + 4, 4); w32(a[0] + 8, 0); w32(a[0] + 12, 1381); w32(a[0] + 16, 2); mem[(a[0] + 20) & MASK] = 0; return 1; }
+    if (IS("GetVersionExA")) { w32(a[0] + 4, WINDOWS & 0xff); w32(a[0] + 8, WINDOWS >> 8 & 0xff); w32(a[0] + 12, WINDOWS >> 16); w32(a[0] + 16, 2); mem[(a[0] + 20) & MASK] = 0; return 1; }
     if (IS("VirtualQuery")) {
         uint32_t page = a[0] & ~0xfffu, f[7];
         f[0] = page; f[1] = page >= image_base && page < HEAP ? image_base : page; f[2] = 4; f[3] = 0x1000; f[4] = 0x1000; f[5] = 4; f[6] = 0x20000;
@@ -366,7 +421,7 @@ static uint32_t api(const char *name, uint32_t sp) {
         /* 4 KB granularity like the original DPMI host: the front ends order some symbols by address */
         uint32_t n = (a[1] + 0xfff) & ~0xfffu;
         if (a[0]) return a[0];
-        if (brk_ + n > STACK - 0x100000) return fail(8, 0);
+        if (brk_ + n > SPACE_END) return fail(8, 0);
         a[0] = brk_; brk_ += n; return a[0];
     }
     if (IS("GetCurrentProcess")) return BAD;
@@ -400,7 +455,7 @@ static uint32_t api(const char *name, uint32_t sp) {
     if (IS("HeapAlloc") || IS("HeapReAlloc")) {                 /* bump allocator; each block carries its size before it */
         uint32_t size = IS("HeapAlloc") ? a[2] : a[3], old = IS("HeapAlloc") ? 0 : r32(a[2] - 8), p;
         if (!IS("HeapAlloc") && !a[2]) return 0;
-        if (brk_ + size + 16 > STACK - 0x100000) return fail(8, 0);
+        if (brk_ + size + 16 > SPACE_END) return fail(8, 0);
         p = brk_ + 8; brk_ += (size + 8 + 15) & ~15u;
         w32(p - 8, size);
         if (!IS("HeapAlloc")) memcpy(mem + (p & MASK), mem + (a[2] & MASK), old < size ? old : size);
@@ -425,7 +480,7 @@ static uint32_t api(const char *name, uint32_t sp) {
         if (fd < 0 || fstat(fd, &st)) return fail(6, 0);
         memset(mem + (a[1] & MASK), 0, 52);
         w32(a[1], S_ISDIR(st.st_mode) ? 0x10 : 0x20);
-        filetime(a[1] + 4, st.st_mtime); filetime(a[1] + 12, st.st_mtime); filetime(a[1] + 20, st.st_mtime);
+        file_time(a[1] + 4, &st, NULL, fd); file_time(a[1] + 12, &st, NULL, fd); file_time(a[1] + 20, &st, NULL, fd);
         w32(a[1] + 36, 0); w32(a[1] + 40, (uint32_t)((uint64_t)st.st_size >> 32)); w32(a[1] + 44, (uint32_t)st.st_size);
         w32(a[1] + 48, (uint32_t)st.st_nlink);
         return 1;
@@ -448,12 +503,25 @@ static uint64_t descriptor(uint32_t base, unsigned access) {
            (uint64_t)0xC << 52 | (uint64_t)(base >> 24) << 56;
 }
 
+#ifdef PE_MODULES
+#define UC_LOW 0x10000u         /* never mapped, see native/fault.c */
+static void raise_fault(uint32_t at, int writes);
+static uint32_t uc_at; static int uc_wrote;
+static int uc_fault(uc_engine *u, uc_mem_type type, uint64_t at, int size, int64_t value, void *arg) {
+    (void)u; (void)size; (void)value; (void)arg; uc_at = (uint32_t)at; uc_wrote = type == UC_MEM_WRITE_UNMAPPED; return 0;
+}
+#else
+#define UC_LOW 0u
+#endif
 /* Unicorn (for the few instructions not lifted) with flat segments and FS at the thread block. */
 static void start_unicorn(void) {
     uint64_t gdt[4]; uc_x86_mmr r; uint32_t cr0; int cs = 8, ds = 0x10, fs = 0x18;
-    if (uc_open(UC_ARCH_X86, UC_MODE_32, &uc) || uc_mem_map_ptr(uc, 0, SIZE, UC_PROT_ALL, mem)) die("cannot start the CPU emulator");
+    if (uc_open(UC_ARCH_X86, UC_MODE_32, &uc) || uc_mem_map_ptr(uc, UC_LOW, SIZE - UC_LOW, UC_PROT_ALL, mem + UC_LOW)) die("cannot start the CPU emulator");
+#ifdef PE_MODULES
+    {   uc_hook h; if (uc_hook_add(uc, &h, UC_HOOK_MEM_UNMAPPED, (void *)uc_fault, NULL, 1, 0)) die("cannot start the CPU emulator"); }
+#endif
 #ifdef ILK_WINDOW      /* the interpreter sees the same bytes at both addresses (native/modules.c) */
-    if (uc_mem_map_ptr(uc, 0x43ff0000u, 0x04000000u, UC_PROT_ALL, mem + (0x43ff0000u & MASK))) die("cannot start the CPU emulator");
+    if (uc_mem_map_ptr(uc, WINDOW, WINDOW_BACKED, UC_PROT_ALL, mem + (WINDOW & MASK))) die("cannot start the CPU emulator");
 #endif
     gdt[0] = 0; gdt[1] = descriptor(0, 0x9B); gdt[2] = descriptor(0, 0x93); gdt[3] = descriptor(TEB, 0x93);
     memcpy(mem + GDT, gdt, sizeof gdt);
@@ -462,12 +530,11 @@ static void start_unicorn(void) {
     uc_reg_read(uc, UC_X86_REG_CR0, &cr0); cr0 |= 1; uc_reg_write(uc, UC_X86_REG_CR0, &cr0);
     uc_reg_write(uc, UC_X86_REG_CS, &cs); uc_reg_write(uc, UC_X86_REG_SS, &ds); uc_reg_write(uc, UC_X86_REG_DS, &ds);
     uc_reg_write(uc, UC_X86_REG_ES, &ds); uc_reg_write(uc, UC_X86_REG_FS, &fs);
-#ifdef PE_MODULES
-    {   /* the x87 as Windows hands it to a new process: all exceptions masked, 53-bit precision, empty stack */
+    if (host_windows_x87) {   /* as Windows hands it to a new process: all exceptions masked, 53-bit precision, empty stack.
+                                 A DOS extender leaves 64 bits. It shows in folded constants: 1e10 * 0.1 is 1e9 only with 53. */
         uint16_t cw = 0x27f, sw = 0, tw = 0xffff;
         uc_reg_write(uc, UC_X86_REG_FPCW, &cw); uc_reg_write(uc, UC_X86_REG_FPSW, &sw); uc_reg_write(uc, UC_X86_REG_FPTAG, &tw);
     }
-#endif
 }
 
 static void interpret_one(void) {
@@ -476,6 +543,9 @@ static void interpret_one(void) {
     for (k = 0; k < 8; k++) uc_reg_write(uc, UREG[k], &cpu.g.r[k]);
     uc_reg_write(uc, UC_X86_REG_EFLAGS, &fl);
     e = uc_emu_start(uc, cpu.eip, 0, 0, 1);
+#ifdef PE_MODULES
+    if ((e == UC_ERR_READ_UNMAPPED || e == UC_ERR_WRITE_UNMAPPED) && uc_at < UC_LOW) { raise_fault(uc_at, uc_wrote); return; }
+#endif
     if (e) die("crash at %08x: %s", (unsigned)cpu.eip, uc_strerror(e));
     for (k = 0; k < 8; k++) uc_reg_read(uc, UREG[k], &cpu.g.r[k]);
     uc_reg_read(uc, UC_X86_REG_EFLAGS, &cpu.flags); uc_reg_read(uc, UC_X86_REG_EIP, &cpu.eip);

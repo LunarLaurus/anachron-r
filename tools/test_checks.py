@@ -73,6 +73,12 @@ class Quirks(unittest.TestCase):
         self.assertEqual(r.mask(t, obj), r.mask(t, obj[:4] + b'ELSE' + obj[8:]))
         self.assertEqual(differing(obj, r.mask(t, obj)), [4, 5, 6, 7])
         self.assertEqual(r.mask(t, b'xx' + obj), b'xx' + obj)                 # not an object file
+    def test_gl_object_time(self):
+        t = Spec('coff-timestamp'); head = b'\0\0\xff\xff\1\0\x4c\1'
+        obj = lambda x, y: head + x + bytes(range(24)) + y + b'rest'
+        self.assertEqual(r.mask(t, obj(b'AAAA', b'AAAA')), r.mask(t, obj(b'BBBB', b'BBBB')))
+        self.assertEqual(r.mask(t, obj(b'AAAA', b'CCCC')), obj(b'AAAA', b'CCCC'))            # the two do not agree: not the time
+        self.assertEqual(differing(obj(b'AAAA', b'AAAA'), r.mask(t, obj(b'AAAA', b'AAAA'))), [*range(8, 12), *range(36, 40)])
     def test_link_clock_forms(self):
         then = 1700000000
         for stored in (struct.pack('<I', r.FIXED_CLOCK), struct.pack('<I', then)):
@@ -167,10 +173,128 @@ class Incremental(unittest.TestCase):
         self.assertEqual(self.sort('T.PDB', sc(3, 0, 0, 0), sc(3, 1, 0, 0)), '1')              # ours is not zero
         self.assertNotEqual(self.sort('T.PDB', sc(3, 0x275, 0, 0xe2, 5), sc(3, 0, 0, 0, 5)), '0')  # not a section record
 
+class Link7(unittest.TestCase):
+    """what LINK 7.10 leaves unset, one test for each rule of linkdiff.py: accepted there and nowhere beside it"""
+    sort = Incremental.sort
+
+    @staticmethod
+    def ilk(*body): return b'\0' * 0x28 + struct.pack('<2I', 0x3b8ee0c3, 0x01dd943b) + b''.join(struct.pack('<I', x) for x in body) + bytes(48)
+
+    def test_link7_ilk_record_leftovers(self):
+        ours = [1, 0, 0x0001fde9, 0x014ce410, 0x0003e400, 0xff000177, 0x000a0005, 0x0002000d, 0x005c0000, 0x5c2e5c44, 0x316b6e6c, 0x504d542e, 0, 0, 0, 0, 0x0001fcf8, 0x500223bc, 1]
+        orig = [1, 0, 0x00c98fe1, 0x014c0010, 0x00035b00, 0xff000177, 0x000a0005, 0x0006000d, 0x005c0000, 0x01480020, 0x20, 0, 0x00c98cc8, 0x00c98fe0, 0x1003, 0x01480600, 0x00c97ea8, 0x500223bc, 1]
+        self.assertEqual(self.sort('T.ILK', self.ilk(*orig), self.ilk(*ours)), '0')
+        for k, wrong in ((4, 0x0004e400), (5, 0xff000178), (6, 0x000a0006), (7, 0x0002000e), (18, 2)):
+            bad = list(ours); bad[k] = wrong
+            self.assertNotEqual(self.sort('T.ILK', self.ilk(*orig), self.ilk(*bad)), '0', (k, hex(wrong)))
+        late = lambda t: b'\0' * 0x28 + struct.pack('<2I', t, 0x01dd943b) + bytes(64)
+        self.assertEqual(self.sort('T.ILK', late(5), late(9)), '0')                        # the program's time
+        self.assertEqual(self.sort('T.ILK', self.ilk(5), self.ilk(9)), '1')
+
+    def test_link7_ilk_view_page(self):
+        self.assertEqual(self.sort('T.ILK', self.ilk(0x7fff00dc), self.ilk(0x7eef00dc)), '0')
+        self.assertEqual(self.sort('T.ILK', self.ilk(0x7fff00dc), self.ilk(0x1eef00dc)), '0')         # a 32-bit build
+        self.assertEqual(self.sort('T.ILK', self.ilk(0x000200dc), self.ilk(0x000300dc)), '1')
+
+    def test_link7_ilk_gaps(self):
+        text = [0x41464544, 0x44544c55]; p = 0x00c70098
+        file = lambda *g: self.ilk(7, g[0], *text, g[1], *text, g[2], *text, g[3], *text)
+        self.assertEqual(self.sort('T.ILK', file(p, p, p, p), file(0, 0, 0, 0)), '0')
+        self.assertNotEqual(self.sort('T.ILK', file(p, p + 8, p + 16, p + 24), file(0, 0, 0, 0)), '0')            # not one value
+        self.assertNotEqual(self.sort('T.ILK', file(p, p, p, p), file(0, 5, 0, 0)), '0')                     # ours is not zero
+
+    def test_link7_pdb_name_padding(self):
+        pdb = lambda name, leaf=0x110a: b'Microsoft C/C++ MSF 7.00' + bytes(8) + name + struct.pack('<2H', 0x20, leaf) + bytes(8)
+        self.assertEqual(self.sort('T.PDB', pdb(b'x\0\0\0'), pdb(b'x\0\0\x7e')), '0')
+        self.assertNotEqual(self.sort('T.PDB', pdb(b'x\0\0\0'), pdb(b'y\0\0\x7e')), '0')            # the name itself
+        self.assertNotEqual(self.sort('T.PDB', pdb(b'\1\2\3\0', 5), pdb(b'\1\2\3\x7e', 5)), '0')            # no name ends there
+
+    def test_link7_pdb_objname_fill(self):
+        pdb = lambda fill, name=b'D:\\main.obj\0': b'Microsoft C/C++ MSF 7.00' + b'\x16\0\1\x11' + bytes(4) + name + struct.pack('<I', fill) + bytes(8)
+        self.assertEqual(self.sort('T.PDB', pdb(0xf0), pdb(0)), '0')
+        self.assertNotEqual(self.sort('T.PDB', pdb(0xf0), pdb(1)), '0')
+        self.assertNotEqual(self.sort('T.PDB', pdb(0xf0, b'D:\\main.cpp\0'), pdb(0, b'D:\\main.cpp\0')), '0')
+
+    def test_msf_tails(self):
+        def pdb(text, tail):
+            page = 512; head = b'Microsoft C/C++ MSF 7.00\r\n\x1aDS\0\0\0' + struct.pack('<6I', page, 1, 6, 12, 0, 3)
+            return b''.join(x.ljust(page, b'\0') for x in (head, b'\xff', b'\xff', struct.pack('<I', 4), struct.pack('<3I', 1, 8, 5), text + tail))
+        self.assertEqual(r.mask_pdb_id(pdb(b'contents', b'old')), r.mask_pdb_id(pdb(b'contents', b'')))
+        self.assertNotEqual(r.mask_pdb_id(pdb(b'contents', b'')), r.mask_pdb_id(pdb(b'contentz', b'')))
+
+    def test_dos_clock(self):
+        class T: spec = {'volatile': ['dos-clock']}
+        when = 1798199400                                                       # 2026-12-25 11:50:00
+        stamp = lambda h, m: struct.pack('<2H', h << 11 | m << 5, 46 << 9 | 12 << 5 | 25)
+        self.assertEqual(r.mask(T, b'abcd' + stamp(11, 49), when), b'abcd' + bytes(4))
+        self.assertNotEqual(r.mask(T, b'abcd' + stamp(9, 0), when), b'abcd' + bytes(4))          # not the last hour
+        self.assertNotEqual(r.mask(T, b'ab' + stamp(11, 49) + b'cd', when), b'ab' + bytes(4) + b'cd')   # not on a word
+
+    def test_pdb_id_only(self):
+        exe = lambda i, age=1, name=b'D:\\t.pdb\0': b'MZ' + bytes(30) + b'RSDS' + i + struct.pack('<I', age) + name
+        a, b = bytes(range(16)), bytes(range(16, 32))
+        self.assertEqual(r.mask_pdb_id(exe(a)), r.mask_pdb_id(exe(b)))
+        self.assertNotEqual(r.mask_pdb_id(exe(a)), r.mask_pdb_id(exe(a, 2)))
+        self.assertNotEqual(r.mask_pdb_id(exe(a)), r.mask_pdb_id(exe(a, 1, b'D:\\u.pdb\0')))
+        pdb = lambda i, age=1: b'Microsoft C/C++ MSF 7.00' + bytes(8) + struct.pack('<3I', 0x01312e94, 0x2b369f40, age) + i + b'tail'
+        self.assertEqual(r.mask_pdb_id(pdb(a)), r.mask_pdb_id(pdb(b)))
+        self.assertNotEqual(r.mask_pdb_id(pdb(a)), r.mask_pdb_id(pdb(a, 2)))
+        self.assertEqual(r.mask_pdb_id(b'\x7fELF' + exe(a)[4:]), b'\x7fELF' + exe(a)[4:])
+
+class Vc7(unittest.TestCase):
+    def test_pdb_id_in_objects(self):
+        obj = lambda i, name=b'd:\\vc70.pdb\0', leaf=b'\x15\x15': b'\x4c\x01' + bytes(30) + b'\x22\0' + leaf + i + b'\1\0\0\0' + name
+        a, b = bytes(range(16)), bytes(range(16, 32))
+        self.assertEqual(r.mask_pdb_id(obj(a)), r.mask_pdb_id(obj(b)))
+        self.assertNotEqual(r.mask_pdb_id(obj(a)), r.mask_pdb_id(obj(a, b'd:\\vc71.pdb\0')))
+        self.assertNotEqual(r.mask_pdb_id(obj(a, leaf=b'\x16\x15')), r.mask_pdb_id(obj(b, leaf=b'\x16\x15')))
+
+    def test_pdb2_pointers(self):
+        page = 0x400
+        def pdb(ptr, time, size=8, old=0x00c8f4f0, text=b'data'):
+            head = (b'Microsoft C/C++ program database 2.00\r\n\x1aJG').ljust(0x2c, b'\0') + struct.pack('<IHHII', page, 1, 6, 4 + 8 * 3 + 2 * 3, ptr) + struct.pack('<H', 2)
+            live = struct.pack('<HH6I3H', 3, 0, 12, ptr + 8, size, ptr + 16, 5, ptr + 24, 3, 4, 5)
+            stale = struct.pack('<HH2I', 1, 0, 8, old)
+            stream1 = struct.pack('<3I', 0x0130ba2c, time, 1)
+            return b''.join(x.ljust(page, b'\0') for x in (head, b'\xff', live, stale, stream1, text))
+        a = r.mask_pdb2(pdb(0x00c80000, 7))
+        self.assertEqual(a, r.mask_pdb2(pdb(0x01010000, 9)))
+        self.assertEqual(a, r.mask_pdb2(pdb(0x00c80000, 7, old=0x0101f528)))
+        self.assertNotEqual(a, r.mask_pdb2(pdb(0x00c80000, 7, size=9)))                                  # a stream's size
+        self.assertNotEqual(a, r.mask_pdb2(pdb(0x00c80000, 7, text=b'dat\0')))                          # what it holds
+        self.assertEqual(a, r.mask_pdb2(pdb(0x00c80000, 7, text=b'data\0\0\0\0' + b'left')))              # past its end
+        obj = lambda time, name=b'd:\\vc60.pdb', leaf=b'\x16\0': b'\x4c\x01' + bytes(30) + b'\x16\0' + leaf + time + b'\1\0\0\0' + bytes([len(name)]) + name
+        self.assertEqual(r.mask_pdb2(obj(b'abcd')), r.mask_pdb2(obj(b'wxyz')))
+        self.assertNotEqual(r.mask_pdb2(obj(b'abcd')), r.mask_pdb2(obj(b'abcd', b'd:\\vc50.pdb')))
+        self.assertNotEqual(r.mask_pdb2(obj(b'abcd', leaf=b'\x17\0')), r.mask_pdb2(obj(b'wxyz', leaf=b'\x17\0')))
+
+    def test_link_temp_names(self):
+        class T: spec = {'volatile': ['link-temp-names']}
+        self.assertEqual(r.mask(T, b'D:\\lnk45c0.tmp'), r.mask(T, b'D:\\lnk1000.TMP'.replace(b'TMP', b'tmp')))
+        self.assertNotEqual(r.mask(T, b'D:\\lnk45c0.tmp'), r.mask(T, b'E:\\lnk45c0.tmp'))
+        self.assertEqual(r.plain_names(T, {'LNK7A0.TMP': 1, 'T.EXE': 2}), {'LNK.TMP': 1, 'T.EXE': 2})
+
+    def test_pch_masks(self):
+        front = b'VCPCH0' + bytes(range(90))
+        self.assertEqual(r.mask_pch(front + b'\1' * 50), r.mask_pch(front + b'\2' * 50))                 # memory
+        self.assertNotEqual(r.mask_pch(front + b'\1' * 50), r.mask_pch(front + b'\1' * 5000))            # its size
+        self.assertNotEqual(r.mask_pch(front + b'\1' * 50), r.mask_pch(front[:0x40] + b'\0' + front[0x41:] + b'\1' * 50))
+        def obj(sig, fill, name=b'D:\\all.obj\0', tail=b'\x38\0\x16\x11'):
+            body = b'\x01\x11' + sig + name + fill
+            return b'\x4c\x01' + bytes(8) + struct.pack('<H', len(body)) + body + tail
+        self.assertEqual(r.mask_pch(obj(b'abcd', b'\x10')), r.mask_pch(obj(b'wxyz', b'\0')))
+        self.assertNotEqual(r.mask_pch(obj(b'abcd', b'\0')), r.mask_pch(obj(b'abcd', b'\0', b'D:\\alm.obj\0')))
+        self.assertNotEqual(r.mask_pch(obj(b'abcd', b'\0')), r.mask_pch(obj(b'abcd', b'\0', tail=b'\x39\0\x16\x11')))
+        old = lambda sig, n=b'\x08': b'\x4c\x01' + bytes(8) + b'\x0f\0\x09\0' + sig + n + b'D:\\t.obj' + b'8'
+        self.assertEqual(r.mask_pch(old(b'abcd')), r.mask_pch(old(b'wxyz')))
+        self.assertNotEqual(r.mask_pch(old(b'abcd')), r.mask_pch(old(b'abcd', b'\x09')))
+
 class Flags(unittest.TestCase):
     def test_32_bit_builds_get_the_ilk_window(self):
         class T: spec = {'cflags': ['-DMASK=0x7fffffffu', '-DFASTMEM']}; target = 'windows-x86'
         self.assertEqual(r.cflags_for(T), ['-DMASK=0xfffffffu', '-DFASTMEM', '-DILK_WINDOW'])
+        T.spec = {'cflags': ['-DMASK=0x7fffffffu', '-DLAST_ADDRESS=0xfffeffffu']}                 # LINK 7.10
+        self.assertEqual(r.cflags_for(T), ['-DMASK=0x1fffffffu', '-DLAST_ADDRESS=0xfffeffffu', '-DILK_WINDOW', '-DILK_WINDOW_7'])
         T.target = 'windows-x64'
         self.assertEqual(r.cflags_for(T), T.spec['cflags'])
 
@@ -249,6 +373,30 @@ class References(unittest.TestCase):
                     if v is None: os.environ.pop(k, None)
                     else: os.environ[k] = v
 
+class Passes(unittest.TestCase):
+    def test_a_pass_counts_only_for_the_same_program_and_job(self):
+        with tempfile.TemporaryDirectory() as d:
+            for x in ('build', 'job', 'tool'): os.makedirs(f'{d}/{x}')
+            def write(path, data):
+                with open(f'{d}/{path}', 'wb') as f: f.write(data)
+            write('build/t', b'one'); write('job/ARGS', b'a')
+            class T: exe = f'{d}/build/t'
+            cache = object.__new__(r.RefCache); cache.off, cache.root, cache.tool = False, d, 'tool'
+            held = {k: os.environ.pop(k, None) for k in ('RERUN', 'NO_REF_CACHE', 'MSC7_INTERP', 'DOS16_INTERP', 'HOSTENV')}
+            try:
+                one = r.pass_key(T); cache.put(f'{d}/job', (0, b'', {}, 1)); cache.note_pass(f'{d}/job', one, 'same')
+                self.assertEqual(cache.passed(f'{d}/job', one), 'same')
+                write('build/t', b'two'); self.assertIsNone(cache.passed(f'{d}/job', r.pass_key(T)), 'another program')
+                write('build/x.dll', b'dll'); write('build/t', b'one'); self.assertNotEqual(r.pass_key(T), one)
+                write('job/ARGS', b'b'); self.assertIsNone(cache.passed(f'{d}/job', one), 'another job')
+                os.environ['RERUN'] = '1'; self.assertIsNone(r.pass_key(T))
+            finally:
+                os.environ.pop('RERUN', None); os.environ.update({k: v for k, v in held.items() if v is not None})
+    def test_quick_runs_cover_every_kind_of_job(self):
+        jobs = list(range(60)); q = r.sample(jobs, 6)
+        self.assertEqual(len(q), 6); self.assertLess(q[0], 10); self.assertGreaterEqual(q[-1], 50)
+        self.assertEqual(r.sample(jobs, 0), jobs); self.assertEqual(r.sample(jobs, 99), jobs)
+
 class Jobs(unittest.TestCase):
     def test_inputs_are_dated_the_same_every_time(self):
         with tempfile.TemporaryDirectory() as d:
@@ -275,5 +423,44 @@ class Loader(unittest.TestCase):
                 _, entry, base, secs, img = load(f.name)
                 self.assertEqual((entry, base, secs[0][0], img[0x1000]), (0x1000, 0x400000, 0x1000, 0xc3), hex(optsz))
             finally: os.remove(f.name)
+
+class TempFileName(unittest.TestCase):
+    """GetTempFileNameA (native/modules.c temp_file_name) creates the file it names in one step."""
+    HARNESS = r'''
+#include <stdio.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <unistd.h>
+#define O_BINARY 0
+static char mem[1024];
+static char *str(uint32_t at) { return mem + at; }
+static void host_path(const char *name, char *out, size_t size) {
+    size_t i; snprintf(out, size, "%s", name); for (i = 0; out[i]; i++) if (out[i] == '\\') out[i] = '/';
+}
+static uint32_t fail(uint32_t code, uint32_t ret) { (void)code; return ret; }
+@FUNCTION@
+int main(int argc, char **argv) {
+    (void)argc; strcpy(mem, argv[1]); strcpy(mem + 256, "abc");
+    printf("%u\n", (unsigned)temp_file_name(0, 256, 0, 512)); return 0;
+}
+'''
+    def test_names_are_taken_by_creating_them(self):
+        if not shutil.which('gcc'): self.skipTest('no gcc')
+        with open(ROOT + '/native/modules.c') as f: source = f.read()
+        start = source.index('static uint32_t temp_file_name'); end = source.index('static uint32_t search_path')
+        self.assertIn('O_EXCL', source[start:end])
+        with tempfile.TemporaryDirectory() as d:
+            with open(d + '/harness.c', 'w') as f: f.write(self.HARNESS.replace('@FUNCTION@', source[start:end]))
+            subprocess.run(['gcc', '-o', d + '/harness', d + '/harness.c'], check=True, capture_output=True)
+            work = d + '/work'; os.makedirs(work)
+            with open(work + '/abc1000.tmp', 'w') as f: f.write('keep')     # names start at 0x1000, as on Windows
+            for want in ('4097', '4098'):
+                out = subprocess.run([d + '/harness', work], capture_output=True, text=True)
+                self.assertEqual(out.stdout.strip(), want, out.stderr)
+            with open(work + '/abc1000.tmp') as f: self.assertEqual(f.read(), 'keep')
+            self.assertEqual(sorted(os.listdir(work)), ['abc1000.tmp', 'abc1001.tmp', 'abc1002.tmp'])
 
 if __name__ == '__main__': unittest.main()

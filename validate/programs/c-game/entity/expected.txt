@@ -1,0 +1,15 @@
+list count                 got 10 want 10 ok
+id sum                     got 45 want 45 ok
+sum after unlink           got 43 want 43 ok
+bounce x after 1           got 1 want 1 ok
+bounce vx after 1          got 2 want 2 ok
+bounce count               got 1 want 1 ok
+bounce x after 2           got 3 want 3 ok
+kills this tick            got 2 want 2 ok
+death callbacks            got 2 want 2 ok
+survivors                  got 1 want 1 ok
+battle: 7 survive, 23 killed, 187 bounces
+kills match callbacks      got 23 want 23 ok
+units accounted for        got 30 want 30 ok
+list and pool agree        got 0 want 0 ok
+entity: all checks passed

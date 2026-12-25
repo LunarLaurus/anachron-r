@@ -1,0 +1,9 @@
+600 records, 97 distinct keys
+heap sort   sorted yes, ties out of order 274, weighted sum 12031410
+quick sort  sorted yes, ties out of order 243, weighted sum 12031410
+merge sort  sorted yes, ties out of order 0, weighted sum 12031410
+smallest keys: 0 0 0 0 1 1
+descending merge: out of order 0, largest key 99
+ints: heap and quick agree yes, min -2489, max 2497
+ints: descending order mirrors ascending yes
+0 failures

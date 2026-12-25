@@ -1,0 +1,50 @@
+case 1: constructor body throws
+enter left
+  enter right
+pair body
+  leave right
+leave left
+caught: pair refused
+live after case 1: 0
+case 2: throw from a loop three calls deep
+enter level1
+  enter level2
+    enter loop body
+      enter level3
+        enter owned by level3
+level3 accepted 0
+        leave owned by level3
+      leave level3
+    leave loop body
+    enter loop body
+      enter level3
+        enter owned by level3
+level3 accepted 1
+        leave owned by level3
+      leave level3
+    leave loop body
+    enter loop body
+      enter level3
+        enter owned by level3
+        leave owned by level3
+      leave level3
+    leave loop body
+level2 saw: iteration rejected, rethrowing
+  leave level2
+leave level1
+caught ParseError at 2: iteration rejected
+live after case 2: 0
+case 3: goto cleanup
+n=-5 gives -1
+enter resource a
+leave resource a
+n=0 gives -2
+enter resource a
+  enter resource b
+  leave resource b
+leave resource a
+n=3 gives 30
+live after case 3: 0
+case 4: catch all after an uncaught type
+catch-all took it
+unwinding checks passed

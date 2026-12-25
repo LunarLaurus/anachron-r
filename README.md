@@ -17,8 +17,10 @@ Each program is named after the compiler it is made from, its product and versio
 | Microsoft C/C++ 7.0 | `msc7-r` | `build.sh` | 1877 cases, 0 differences | [docs/microsoft.md](docs/microsoft.md) |
 | Microsoft Visual C++ 1.5 (CL 8.00c) | `vc15-r` | `build.sh` with the VC 1.5 toolset | 823 cases; differs on out-of-range constant conversions | [docs/microsoft.md](docs/microsoft.md) |
 | Microsoft C 6.00A | `msc6-r` | `build-msc6.sh` | 14 corpus objects, 240 random programs | [docs/microsoft.md](docs/microsoft.md) |
-| Microsoft Visual C++ 6.0 RTM, SP4, SP5, SP5 Processor Pack | `ms-vc-6.0-r`, `ms-vc-6.0-sp4-r`, `ms-vc-6.0-sp5-r`, `ms-vc-6.0-sp5pp-r` | `tools/recompile.py` | 209 cases per edition, 0 differences | [docs/microsoft.md](docs/microsoft.md) |
-| Microsoft Visual C++ 5.0 SP3 | `ms-vc-5.0-sp3-r` | `tools/recompile.py` | 209 cases, 0 differences | [docs/microsoft.md](docs/microsoft.md) |
+| Microsoft Visual C++ 6.0 RTM, SP4, SP5, SP5 Processor Pack | `ms-vc-6.0-r`, `ms-vc-6.0-sp4-r`, `ms-vc-6.0-sp5-r`, `ms-vc-6.0-sp5pp-r` | `tools/recompile.py` | 240 32-bit jobs per edition, 0 differences | [docs/microsoft.md](docs/microsoft.md) |
+| Microsoft Visual C++ 5.0 SP3 | `ms-vc-5.0-sp3-r` | `tools/recompile.py` | 240 32-bit jobs, 0 differences | [docs/microsoft.md](docs/microsoft.md) |
+| Microsoft Visual C++ 7.1 (.NET 2003, CL 13.10.3077) | `ms-vc-7.1-r` | `tools/recompile.py` | 240 32-bit jobs, 24 with debug databases or precompiled headers, 0 differences | [docs/microsoft.md](docs/microsoft.md) |
+| Microsoft Visual C++ 7.1 LINK 7.10.3077 | `ms-vc-link-7.1-r` | `tools/recompile.py` | 138 links and 24 relinks; programs, libraries and maps identical, `.PDB` and `.ILK` differ in unused bytes, ids and times | [docs/microsoft.md](docs/microsoft.md) |
 | Borland C++ BCC32, 4.0 to 5.5.1 | `bcc` + version + `-r`: `bcc452-r`, `bcc52-r`, `bcc551-r` | `build-borland.sh` | 96 to 150 cases per release, 0 different | [docs/borland.md](docs/borland.md) |
 | Microsoft LINK 5.30 and CVPACK 4.00 (from C/C++ 7.0) | named by its spec, `link` | `tools/recompile.py` | 55 of 55 unseen links identical | [docs/recompiling-a-tool.md](docs/recompiling-a-tool.md) |
 | Microsoft Visual C++ 6.0 RTM LINK | `ms-vc-link-6.0-r` | `tools/recompile.py` | 60 unseen links; differences only in uninitialised bytes | [docs/coverage.md](docs/coverage.md) |

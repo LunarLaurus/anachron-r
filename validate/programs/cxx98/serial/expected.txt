@@ -1,0 +1,13 @@
+encoded 35 bytes, checksum 9fce0b07
+encoded size is 35             ok
+magic bytes first              ok
+decodes without error          ok
+id and name survive            ok
+list survives                  ok
+point survives                 ok
+flags survive                  ok
+big endian word                ok
+negative int round trip        ok
+truncated input ok flag: 0
+truncated input is flagged     ok
+0 check(s) failed

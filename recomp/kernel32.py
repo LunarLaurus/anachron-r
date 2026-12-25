@@ -37,7 +37,20 @@ ARGBYTES = {
     'LCMapStringA': 24, 'LCMapStringW': 24, 'GetCommandLineW': 0, 'GetDiskFreeSpaceA': 20,
     'CreateSemaphoreA': 16, 'ReleaseSemaphore': 12, 'Sleep': 4, 'UnmapViewOfFile': 4, 'CreateFileMappingA': 24,
     'MapViewOfFile': 20, 'MapViewOfFileEx': 24, 'FormatMessageA': 28, 'SetFileTime': 16, 'DebugBreak': 0,
-    'GetConsoleScreenBufferInfo': 8, 'SystemTimeToFileTime': 8, 'SetThreadPriority': 8, 'CLSIDFromString': 8, 'CharNextA': 4, 'wsprintfA': 0, 'SendMessageA': 16, 'GetTickCount': 0, 'CopyFileA': 12, 'GetTempPathA': 8, 'GetTempFileNameA': 16, 'SearchPathA': 24, 'CoInitialize': 4, 'CoUninitialize': 0, 'CompareStringA': 24, 'CompareStringW': 24,
+    'GetConsoleScreenBufferInfo': 8, 'SystemTimeToFileTime': 8, 'SetThreadPriority': 8, 'CLSIDFromString': 8, 'CharNextA': 4, 'wsprintfA': 0, 'SendMessageA': 16, 'GetTickCount': 0, 'CopyFileA': 12, 'GetTempPathA': 8, 'GetTempFileNameA': 16, 'SearchPathA': 24, 'CoInitialize': 4, 'CoUninitialize': 0,
+    # Visual C++ 7.1 and its run-time
+    'CompareStringA': 24, 'CompareStringW': 24,
+    'CryptAcquireContextA': 20, 'CryptGenRandom': 12, 'CryptReleaseContext': 8, 'Beep': 8, 'CopyFileW': 12, 'CreateDirectoryW': 8,
+    'CreateFileMappingW': 24, 'CreateMutexA': 12, 'CreatePipe': 16, 'CreateProcessW': 40, 'DeviceIoControl': 32,
+    'EnumSystemLocalesA': 8, 'ExitThread': 4, 'ExpandEnvironmentStringsA': 12, 'ExpandEnvironmentStringsW': 12,
+    'FindFirstFileW': 8, 'FindNextFileW': 8, 'FormatMessageW': 28, 'GetComputerNameA': 8, 'GetConsoleCP': 0,
+    'GetConsoleOutputCP': 0, 'GetCurrentDirectoryW': 8, 'GetDiskFreeSpaceExA': 16, 'GetDriveTypeW': 4,
+    'GetFullPathNameW': 16, 'GetLongPathNameW': 12, 'GetFileAttributesExA': 12, 'FindResourceW': 12, 'LockResource': 4, 'UuidCreate': 4, 'SysFreeString': 4, 'SysAllocString': 4, 'GetErrorInfo': 8, 'GlobalLock': 4, 'GlobalHandle': 4, 'GlobalUnlock': 4, 'GlobalFlags': 4, 'GlobalFree': 4, 'GlobalSize': 4, 'GlobalAlloc': 8, 'GlobalReAlloc': 12, '_lread': 12, '_llseek': 12, '_lcreat': 8, 'lstrcatA': 8, 'lstrcmpA': 8, 'IsCharAlphaA': 4, 'IsCharAlphaNumericA': 4, 'CharLowerBuffA': 8, 'GetKeyboardType': 4, 'CreateEventA': 16, 'EnumCalendarInfoA': 16, 'DestroyWindow': 4, 'FreeResource': 4, 'SysStringLen': 4, 'SysAllocStringLen': 8, 'SysReAllocStringLen': 12, 'VariantClear': 4, 'VariantCopyInd': 8, 'VariantChangeTypeEx': 20, 'CreateIcon': 28, 'CreateCursor': 28, 'StringFromGUID2': 12, 'CheckSumMappedFile': 16, 'GetModuleFileNameW': 12, 'GetNumberOfConsoleInputEvents': 8, 'GetShortPathNameW': 12,
+    'GetTimeFormatA': 24, 'HeapCompact': 8, 'HeapWalk': 8, 'InitializeCriticalSectionAndSpinCount': 8, 'IsDBCSLeadByte': 4,
+    'LockFile': 20, 'MoveFileW': 8, 'OpenEventA': 12, 'OpenFileMappingA': 12, 'QueryPerformanceCounter': 4,
+    'ReleaseMutex': 4, 'RemoveDirectoryW': 4, 'SetCurrentDirectoryW': 4, 'SetEnvironmentVariableW': 8, 'SetEvent': 4,
+    'SetFileAttributesW': 8, 'SetProcessWorkingSetSize': 12, 'TerminateProcess': 8, 'UnlockFile': 20,
+    'WaitForMultipleObjects': 16, 'WriteConsoleA': 20, 'WriteConsoleW': 20, 'lstrcpynA': 12, 'LoadStringW': 16,
 }
 
 def decorated(name):

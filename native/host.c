@@ -11,9 +11,21 @@
 #ifdef _WIN32
 #include <io.h>
 #include <fcntl.h>
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 #endif
 #include "host.h"
 #include "util.h"
+#ifdef _WIN32
+/* when a file was last written, in units of 100 ns since 1601; 0 when that cannot be read. The C library's stat drops
+ * the fraction of a second. Give a path, or NULL and a file descriptor. */
+uint64_t host_file_time(const char *path, int fd) {
+    FILETIME t; WIN32_FILE_ATTRIBUTE_DATA info;
+    if (path) { if (!GetFileAttributesExA(path, GetFileExInfoStandard, &info)) return 0; t = info.ftLastWriteTime; }
+    else if (fd < 0 || !GetFileTime((HANDLE)_get_osfhandle(fd), NULL, NULL, &t)) return 0;
+    return (uint64_t)t.dwHighDateTime << 32 | t.dwLowDateTime;
+}
+#endif
 #ifndef HOST_HELPERS_ONLY
 int run_pass(const char *name, const char *cmdline);
 #endif
@@ -37,6 +49,30 @@ static int same_name(const char *a, const char *b) {
     return !*a && !*b;
 }
 
+/* The DOS programs capitalise every name. A name the user spelled on the command line (/Foout.obj, -oout.obj) is created
+ * the way it was spelled, since a harness on Linux looks for exactly that; the default names stay capitals. The passes
+ * run as programs of their own, so the command line reaches them through the environment. */
+void keep_spelling(int argc, char **argv) {
+#ifndef _WIN32
+    static char all[4096]; size_t n = 0; int k;
+    if (getenv("HOST_SPELLING")) return;
+    for (k = 1; k < argc && n < sizeof all; k++) n += (size_t)snprintf(all + n, sizeof all - n, " %s", argv[k]);
+    setenv("HOST_SPELLING", all, 1);
+#else
+    (void)argc; (void)argv;
+#endif
+}
+static const char *spelled(const char *part) {
+    const char *all = getenv("HOST_SPELLING"), *p, *t; size_t n = strlen(part);
+    if (!all || !strchr(part, '.')) return NULL;
+    for (p = t = all; *p; p++) {
+        if (strchr(" \"\\/:", *p)) { t = p + 1; continue; }
+        if (p - t > 2 || (p != t && !(t[0] == '-' || (t > all && t[-1] == '/')))) continue;  /* a name, or one behind /Fo or -o */
+        if (!strncasecmp(p, part, n) && (!p[n] || strchr(" \"", p[n]))) return p;
+    }
+    return NULL;
+}
+
 /* DOS path to host path, matching each component without regard to case. */
 void host_path(const char *dos, char *out, size_t n) {
     char p[600], *part; size_t k;
@@ -51,6 +87,7 @@ void host_path(const char *dos, char *out, size_t n) {
         if (!strcmp(part, ".")) continue;
         for (k = 0; part[k] && k < sizeof found - 1; k++) found[k] = host_new_case ? part[k] : (char)toupper((unsigned char)part[k]);
         found[k] = 0;
+        if (!host_new_case) { const char *as = spelled(part); if (as) memcpy(found, as, k); }
         if ((d = opendir(out))) {
             while ((e = readdir(d))) if (same_name(e->d_name, part)) { snprintf(found, sizeof found, "%s", e->d_name); break; }
             closedir(d);
@@ -177,6 +214,7 @@ int main(int argc, char **argv) {
         if (is_16bit(argv[2])) return run_dos16(argv[2], argv[3]);
         return run_pass(argv[2], argv[3]);
     }
+    keep_spelling(argc, argv);
     n = (size_t)snprintf(line, sizeof line, "C:\\BIN\\" MAIN_PROGRAM ".EXE");
     for (k = 1; k < argc && n < sizeof line; k++) n += (size_t)snprintf(line + n, sizeof line - n, " %s", argv[k]);
     return run_pass(MAIN_PROGRAM, line);

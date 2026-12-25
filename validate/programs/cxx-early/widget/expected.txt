@@ -1,0 +1,29 @@
+first draw
+| #### BBBBB         |
+| #### BBBBB         |
+|      BBBBB         |
+|                    |
+|            hi!     |
+|                    |
+hit for (2,1)      0 (want 0)
+hit for (7,1)      1 (want 1)
+button state       1 (want 1)
+after one button click
+| #### BBBBB         |
+| #### B***B         |
+|      BBBBB         |
+|                    |
+|            hi!     |
+|                    |
+star at (7,1)      1 (want 1)
+hit again (7,1)    1 (want 1)
+button state off   0 (want 0)
+miss (30,30)       -1 (want -1)
+w1 clicks          1 (want 1)
+b2 clicks          2 (want 2)
+downcast state     0 (want 0)
+downcast clicks    1 (want 1)
+cell (3,0) is #    1 (want 1)
+cell (6,0) is B    1 (want 1)
+cell (12,4) is h   1 (want 1)
+failures: 0

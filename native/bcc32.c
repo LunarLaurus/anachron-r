@@ -10,6 +10,7 @@
 #include <fcntl.h>
 #endif
 int run_pass(const char *name, const char *cmdline);
+extern int host_windows_x87;
 extern int host_keep_case;
 /* BCC32 without -c starts TLINK32, which is not recompiled yet. */
 int spawn(const char *tool, const char *tail, const char *envhex) { (void)tail; (void)envhex; die("BCC32 wants to run %s, which is not part of this build: compile with -c", tool); return 250; }
@@ -24,7 +25,7 @@ int main(int argc, char **argv) {
     toolset = getenv("BORLAND");
     if (!toolset) toolset = getenv("TOOLSET");
     if (!toolset) die("set BORLAND to your Borland C++ folder (the one containing BIN)");
-    host_keep_case = 1;
+    host_windows_x87 = 1; host_keep_case = 1; keep_spelling(argc, argv);
     n = (size_t)snprintf(line, sizeof line, "C:\\BIN\\BCC32.EXE");
     for (k = 1; k < argc; k++) {
         n += (size_t)snprintf(line + n, sizeof line - n, " %s", argv[k]);

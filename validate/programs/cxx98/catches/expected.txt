@@ -1,0 +1,22 @@
+clean:
+  no error
+disk:
+  middle sees io failure, code 404, rethrowing
+  app error: io failure, code 404
+syntax:
+  middle sees config rejected, rethrowing
+  app error: config rejected
+timeout:
+  middle sees missing key timeout, rethrowing
+  key error: missing key timeout
+raw:
+  raw value 99
+range:
+  std error: range
+section:
+  middle sees config rejected, rethrowing
+  app error: config rejected
+summary: clean 1, missing key 1, app 3, raw 1, rethrown 4
+through base: io failure, code 5
+missing clause took: missing key port
+all handlers checked

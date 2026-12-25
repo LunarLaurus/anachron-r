@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Differential test of a recompiled BCC32 against your original one: same source, same switches, same paths.
 usage: borland_validate.py BORLAND_DIR NATIVE [--work DIR] [--limit N] [--random N] [--seed S] [--flags "..."]...
-Sources are every .c and .cpp under BORLAND_DIR/EXAMPLES (if present), validate/tricks and N random programs.
+Sources are every .c and .cpp under BORLAND_DIR/EXAMPLES (if present), validate/tricks and N random programs. The
+random ones are 16-bit C, which BCC32 often rejects: give --sources a folder of files from tools/jobs/vc_jobs.py for
+more that compile.
 On Linux the original runs under Wine in a private prefix with BIN, INCLUDE and LIB on C: and the test folder as D:,
 so both compilers see identical file names. On Windows it runs directly in the test folder.
 A case is SAME when exit code, messages and object bytes all match."""
@@ -14,7 +16,7 @@ from msc6_progen import program
 a = argparse.ArgumentParser()
 a.add_argument('borland'); a.add_argument('native'); a.add_argument('--work', default='/tmp/bcval')
 a.add_argument('--limit', type=int, default=0); a.add_argument('--random', type=int, default=50); a.add_argument('--seed', type=int, default=1)
-a.add_argument('--flags', action='append')
+a.add_argument('--flags', action='append'); a.add_argument('--programs', help='c89, cxx-early or cxx98: every shared program (validate/programs) up to that dialect'); a.add_argument('--sources', help='a folder of .c and .cpp files to use in place of the examples')
 o = a.parse_args()
 bc, native, work = os.path.abspath(o.borland), os.path.abspath(o.native), os.path.abspath(o.work)
 flagsets = o.flags or ['-3', '-3 -O2 -r-', '-5 -O2 -v']
@@ -49,7 +51,11 @@ def sources():
     ex = sorted(p for p in glob.glob(bc + '/EXAMPLES/**/*', recursive=True) if p.lower().endswith(('.c', '.cpp')))
     ex += sorted(glob.glob(HERE + '/../validate/tricks/*.C'))
     if o.limit: random.Random(o.seed).shuffle(ex); ex = ex[:o.limit]
-    for p in ex: yield os.path.relpath(p, bc), p, None
+    if o.programs:
+        sys.path.insert(0, HERE + '/../tools/jobs'); from program_jobs import programs
+        kinds = ('c89', 'cxx-early', 'cxx98'); ex = [folder + f for _, folder, files in programs(kinds[:kinds.index(o.programs) + 1], 32) for f in files]
+    if o.sources: ex = sorted(p for p in glob.glob(os.path.abspath(o.sources) + '/*') if p.lower().endswith(('.c', '.cpp')))
+    for p in ex: yield os.path.relpath(p, bc if p.startswith(bc) else HERE + '/..'), p, None
     for k in range(o.random): yield f'random-{o.seed + k}', None, program(random.Random(o.seed + k))
 
 # What the original produced is kept until the compiler's folder, Wine, the command line or a file of the case changes.

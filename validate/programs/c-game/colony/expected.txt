@@ -1,0 +1,14 @@
+spike centre             got 40 want 40 ok
+spike east               got 10 want 10 ok
+spike west               got 10 want 10 ok
+spike north              got 10 want 10 ok
+spike south              got 10 want 10 ok
+spike diagonal           got 0 want 0 ok
+flat field stays flat    got 0 want 0 ok
+initial food units       got 275 want 275 ok
+bookkeeping errors       got 0 want 0 ok
+ants off grid            got 0 want 0 ok
+food was delivered       got 1 want 1 ok
+after 2000 ticks: picked 167, delivered 167, carrying 0, food left 108
+scent hash 3930322181, food hash 3550106801
+colony: all checks passed

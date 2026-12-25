@@ -1,0 +1,12 @@
+solution         1.0000  -2.0000   3.0000   0.5000
+determinant 239.0000, cofactor check 239.0000
+inverse of the 3 by 3 matrix:
+  row            0.0000   0.0000   1.0000
+  row           -2.0000   1.0000   3.0000
+  row            3.0000  -1.0000  -5.0000
+singular matrix rejected: yes
+random x        -5.0000  -2.0000  -4.0000   1.0000   0.0000  -2.0000
+random true     -5.0000  -2.0000  -4.0000   1.0000   0.0000  -2.0000
+largest residual below 1e-9: yes
+hilbert x        1.0000   1.0000   1.0000   1.0000
+0 failures

@@ -1,0 +1,10 @@
+vector 0: crc32 00000000 adler32 00000001
+vector 1: crc32 352441c2 adler32 024d0127
+vector 2: crc32 cbf43926 adler32 091e01de
+vector 3: crc32 adaac02e adler32 11e60398
+vector 4: crc32 414fa339 adler32 5bdc0fda
+split crc32 of 123456789 = cbf43926
+20000 bytes: crc32 f00c3609 (bitwise f00c3609)
+20000 bytes: adler32 8116df0f (naive 8116df0f)
+split at 7777 gives the same crc32: yes
+0 checks failed

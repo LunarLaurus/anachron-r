@@ -1,0 +1,22 @@
+array size after 100 pushes: 100
+  size is 100                        pass
+sum by loop 4956, by fold 4956, literal 4956
+  fold matches loop                  pass
+  fold matches literal               pass
+  copy is independent                pass
+  assignment replaces contents       pass
+descending: first 100, tenth 90, last 0
+  descending literals                pass
+  merge sort agrees with std::sort   pass
+search: 50 -> 50, 94 -> -1, 95 -> 94, 100 -> 99
+  search literals                    pass
+sum of halves 27.50
+  double fold is exact               pass
+largest character in "ring buffer" is 'u'
+  char fold finds 'u'                pass
+  fifth put is refused               pass
+ring: first out 1, now holds 4 items
+  ring wraps around                  pass
+ring drained 4 items ending with 9
+  ring drain order                   pass
+0 check(s) failed

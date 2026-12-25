@@ -1,0 +1,10 @@
+built 150 nodes: key sum 11325, in use 150, peak 150
+build of 250 nodes failed: yes, in use after rollback 150, peak 200
+freed 75 even nodes, in use 75, remaining key sum 5625
+second free of a block rejected: yes
+free of a local variable rejected: yes
+reused 50 blocks, in use 125
+all nodes returned, in use 0
+100 blobs of 32 bytes filled and checked: yes, peak 100
+blobs returned, in use 0
+0 failures

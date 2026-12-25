@@ -1,0 +1,21 @@
+construct order        [Base Left Right Bottom]
+id via Base            got 3 want 3 ok
+l via Left             got 4 want 4 ok
+r via Right            got 5 want 5 ok
+Bottom::value          got 18 want 18 ok
+value via Base*        got 18 want 18 ok
+value via Left*        got 18 want 18 ok
+value via Right*       got 18 want 18 ok
+destruct order         [~Bottom ~Right ~Left ~Base]
+new order              [Base Left Right Bottom]
+new value              got 13 want 13 ok
+delete order           [~Bottom ~Right ~Left ~Base]
+delete one             [~Bottom ~Right ~Left ~Base]
+heap sum 1..3          got 39 want 39 ok
+heap id                got 6 want 6 ok
+heap l                 got 7 want 7 ok
+heap r                 got 8 want 8 ok
+heap value             got 33 want 33 ok
+mixed table sum        got 70 want 70 ok
+table count            got 4 want 4 ok
+failures: 0

@@ -131,13 +131,39 @@ and `ole32`'s `CLSIDFromString` is supplied for `__declspec(uuid)`, which `<wind
 so `GEN_POINTERS=1` seeds the lifter from every pointer into its code.
 
 **Checked** on linux-x64, each edition against its own original under Wine: every object file, the console output and the
-exit code. Object files match except for the COFF time stamp, which follows the clock. 64 cases used during
-development and 130 generated afterwards (random C at nine option sets, C++ with classes, templates, exceptions and
-floating point, and compile errors), and 15 cases using local headers, `<windows.h>`, the standard library and many
-templates: 209 per edition, with 0 differences. Windows x64 and x86 builds of all five match on the same cases under Wine. To run it: `tools/recompile.py verify`.
+exit code. Object files match except for the COFF time stamp, which follows the clock. 240 jobs of random 32-bit C and
+C++ (`tools/jobs/vc_jobs.py`, seeds 60713 and 90210) per edition, with 0 differences, after 109 earlier ones that
+include local headers, `<windows.h>` and the standard library. An older set of 130 is no longer counted: 100 of its
+files used 16-bit keywords and gave an error message only. To run it: `tools/recompile.py verify`.
 
 **Not checked:** `/Zi` and `/Z7` debug information, precompiled headers, `/Gm`, response files, MFC and ATL, and
 what `docs/coverage.md` lists. CI does not build these programs, because it does not hold the compilers.
+
+## Visual C++ 7.1 (.NET 2003)
+
+`ms-vc-7.1-r` is `CL` 13.10.3077 with `C1`, `C1XX`, `C2` and their DLLs. It is the compiler of the Visual C++ Toolkit 2003,
+version 1.01, and of Visual Studio .NET 2003.
+
+- **Two toolkits are in circulation.** Look at the version of `C2.DLL`. The file with MD5 `90d8b963ca196aa9855b2ca6c3174c14`
+  holds 13.10.3077. The one with MD5 `3e1e1cad2e4b4e2427dbe4616cccaa02` is version 1.0 and holds 13.10.3052.
+- **Install tree:** `BIN`, `INCLUDE` and `LIB` from the toolkit. `BIN` needs `CL.EXE`, `C1.DLL`, `C1XX.DLL`, `C2.DLL`,
+  `MSPDB71.DLL`, `MSOBJ71.DLL`, `MSVCP71.DLL` and `MSVCR71.DLL`. The toolkit has no Windows headers.
+- **Build:** `tools/recompile.py build ms-vc-7.1-r /path/to/tree`. The first build takes about 15 minutes on two cores.
+- **Function order depends on the build path**, in the original too. See [quirks.md](quirks.md).
+- **Debug databases and precompiled headers** are checked: `/Zi`, `/ZI`, `/Yd`, `/YX`, `/Yc` and `/Yu`
+  (`tools/checks/pch.py`). A `.PCH` made by the original does not work with this build, nor the other way round.
+- **Not checked:** `/clr`, `/Zi` with several compilers writing one `.PDB`, and code that uses `<windows.h>`, which the
+  toolkit does not include.
+
+### LINK 7.10
+
+`ms-vc-link-7.1-r` is LINK 7.10.3077 from the same toolkit. It includes `C2` for `/LTCG`.
+
+- **Checked:** programs and DLLs, import libraries, `/MAP`, `/DEBUG`, `/OPT`, `/LTCG` on `/GL` objects, objects made with
+  `/Zi`, and incremental linking. Programs, libraries and map files are byte-identical apart from the clock and the random
+  id of a `.PDB`. In `.PDB` and `.ILK` files `tools/checks/linkdiff.py` accounts for every differing byte
+  ([quirks.md](quirks.md)).
+- **Not checked:** `/clr` modules, `/BASE` lists, and the profile-guided options, which need a DLL that is not in the toolkit.
 
 ## Validating a change
 

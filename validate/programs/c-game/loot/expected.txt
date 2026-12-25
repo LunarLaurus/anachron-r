@@ -1,0 +1,30 @@
+xorshift first             got 723471715 want 723471715 ok
+xorshift second            got 2497366906 want 2497366906 ok
+zero seed replaced         got 1 want 1 ok
+2d6 sum 2                  got 1 want 1 ok
+2d6 sum 7                  got 6 want 6 ok
+2d6 sum 12                 got 1 want 1 ok
+2d6 total outcomes         got 36 want 36 ok
+3d6 sum 10                 got 27 want 27 ok
+2d20 sum 21                got 20 want 20 ok
+table weights              got 100 want 100 ok
+rolls equal weight         got 30 want 30 ok
+rolls equal weight         got 25 want 25 ok
+rolls equal weight         got 20 want 20 ok
+rolls equal weight         got 15 want 15 ok
+rolls equal weight         got 8 want 8 ok
+rolls equal weight         got 2 want 2 ok
+rarity 1000 bonus          got 20 want 20 ok
+rarity 7 unknown           got -1 want -1 ok
+item 101: 2225
+item 102: 1924
+item 103: 1503
+item 104: 1113
+item 105: 543
+item 106: 120
+drops 7428, bonus 77063
+counts add up              got 7428 want 7428 ok
+unknown rarities           got 0 want 0 ok
+drops within band          got 1 want 1 ok
+common item most often     got 1 want 1 ok
+loot: all checks passed

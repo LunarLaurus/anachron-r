@@ -1,0 +1,3 @@
+{"name": "ms-vc-cvtres-7.1-r", "kind": "pe32", "exe": "BIN/CVTRES.EXE", "keep_case": true, "volatile": ["link-clock"], "reference_temp": "D:\\",
+ "modules": [["BIN/CVTRES.EXE", "400000"], ["BIN/MSVCR71.DLL", "760000"]],
+ "cflags": ["-DMASK=0xfffffffu", "-DFASTMEM", "-DWINDOWS=0x0a280105u"], "gen_env": {"GEN_BLOCKS": "1", "GEN_POINTERS": "1"}}

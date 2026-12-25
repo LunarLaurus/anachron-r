@@ -43,7 +43,7 @@ compared there.
 
 | Part | Program | Status | Checked | Windows |
 |---|---|---|---|---|
-| CL, C1, C1XX, C2 | `ms-vc-5.0-sp3-r` | Parity | 209 cases | x64, x86: 209 cases, all same |
+| CL, C1, C1XX, C2 | `ms-vc-5.0-sp3-r` | Parity | 240 jobs in 32-bit C and C++ (`tools/jobs/vc_jobs.py`, seeds 60713 and 90210), 109 earlier ones | x64, x86: the earlier jobs, before the last host change |
 | LINK, `/lib`, `/dump`, `/edit` | `ms-vc-link-5.0-sp3-r` | Parity, incremental linking included | 120 links, 24 incremental and full relinks | x64, x86: 60 links, 12 relinks, incremental included |
 | CVPACK | (inside LINK) | Parity for `/PDB:NONE` apart from unused bytes. Not run on its own | 12 links | not built |
 | CVTRES | `ms-vc-cvtres-5.0-sp3-r` | Parity | 54 cases | x64, x86: 54 cases, all same |
@@ -53,10 +53,10 @@ compared there.
 
 | Part | Program | Status | Checked | Windows |
 |---|---|---|---|---|
-| CL and passes, RTM | `ms-vc-6.0-r` | Parity | 209 cases | x64, x86: 209 cases, all same |
-| CL and passes, SP4 | `ms-vc-6.0-sp4-r` | Parity | 209 cases | x64, x86: 209 cases, all same |
-| CL and passes, SP5 | `ms-vc-6.0-sp5-r` | Parity | 209 cases | x64, x86: 209 cases, all same |
-| CL and passes, SP5 Processor Pack | `ms-vc-6.0-sp5pp-r` | Parity | 209 cases | x64, x86: 209 cases, all same |
+| CL and passes, RTM | `ms-vc-6.0-r` | Parity | 240 jobs in 32-bit C and C++ (`tools/jobs/vc_jobs.py`, seeds 60713 and 90210), 109 earlier ones | x64, x86: the earlier jobs, before the last host change |
+| CL and passes, SP4 | `ms-vc-6.0-sp4-r` | Parity | 240 jobs in 32-bit C and C++ (`tools/jobs/vc_jobs.py`, seeds 60713 and 90210), 109 earlier ones | x64, x86: the earlier jobs, before the last host change |
+| CL and passes, SP5 | `ms-vc-6.0-sp5-r` | Parity | 240 jobs in 32-bit C and C++ (`tools/jobs/vc_jobs.py`, seeds 60713 and 90210), 109 earlier ones | x64, x86: the earlier jobs, before the last host change |
+| CL and passes, SP5 Processor Pack | `ms-vc-6.0-sp5pp-r` | Parity | 240 jobs in 32-bit C and C++ (`tools/jobs/vc_jobs.py`, seeds 60713 and 90210), 109 earlier ones | x64, x86: the earlier jobs, before the last host change |
 | LINK RTM, `/lib`, `/dump`, `/edit` | `ms-vc-link-6.0-r` | Parity, incremental linking included | 120 links, 24 incremental and full relinks | x64, x86: 60 links, 12 relinks, incremental included |
 | LINK SP4 | `ms-vc-link-6.0-sp4-r` | Parity, incremental linking included | 120 links, 24 incremental and full relinks | x64, x86: 60 links, 12 relinks, incremental included |
 | LINK SP5 | `ms-vc-link-6.0-sp5-r` | Parity, incremental linking included | 120 links, 24 incremental and full relinks | x64, x86: 60 links, 12 relinks, incremental included |
@@ -69,6 +69,21 @@ compared there.
 | RC with RCDLL | `ms-vc-rc-6.0-r` | Parity | 60 scripts | x64, x86: 60 scripts, all same |
 | NMAKE | | Left out | | |
 | BSCMAKE, MIDL | | Not started: no build has needed them | | |
+
+## Microsoft Visual C++ 7.1 (.NET 2003)
+
+| Part | Program | Status | Checked | Windows |
+|---|---|---|---|---|
+| CL, C1, C1XX, C2 13.10.3077 | `ms-vc-7.1-r` | Parity | 120 jobs from a seed not used to build it: 113 objects and 7 error reports. 120 earlier jobs, 24 with `/Zi`, `/ZI`, `/YX` or `/Yc`, 11 two-step builds with `/Yc` and `/Yu` | x64, x86: the 120 unseen jobs, all same. x86: the 24 debug and header jobs too |
+| LINK 7.10.3077, `/LTCG` pass included | `ms-vc-link-7.1-r` | Parity, incremental linking included | 60 links from a seed not used to build it, 60 earlier ones, 18 with `/LTCG` or `/Zi` objects, 24 relinks | x64, x86: the 60 unseen links and the 18, all accounted for. Relinks not run |
+| CVTRES 7.10.3052 | `ms-vc-cvtres-7.1-r` | Parity | 54 cases | not run |
+| LIB, DUMPBIN, EDITBIN | (inside LINK: `/lib`, `/dump`, `/edit`) | Parity. `/edit /bind` and `/rebase` cannot be checked: Wine has no such calls | 76 cases, disassembly included | not run |
+| RC, NMAKE | | RC of 6.0 serves: the toolkit has none. NMAKE is left out: it runs other programs | | |
+
+**A correction for 5.0 and 6.0.** Earlier versions of this page said 209 cases. 100 of them came from a generator that
+wrote 16-bit keywords, which the 32-bit compilers reject, so they compared an error report and no code. The 240 jobs
+above replace them. They found two real faults, both fixed: 6.0 RTM ordered functions differently in 2 jobs, and SP5 PP
+hung where the original reports an internal compiler error ([quirks.md](quirks.md)).
 
 ## Borland C++
 
@@ -88,23 +103,22 @@ compared there.
 | IMPLIB (5.5) | `borland-implib-5.5-r` | Parity | 40 cases | x64, x86: same cases, all same |
 | CPP32 (4.0) | `borland-cpp32-4.0-r` | Parity | 40 cases | x64, x86: same cases, all same |
 | CPP32 (5.5) | `borland-cpp32-5.5-r` | Parity | 40 cases | x64, x86: same cases, all same |
-| BRCC32 (5.5) | | Not working: needs structured exception handling in the host | | |
-| BRC32 (5.5) | | Not working: waits on BRCC32 | | |
-| ILINK32 (5.5) | | Not working: needs structured exception handling in the host | | |
+| BRCC32 (5.5) with RW32CORE | `borland-brcc32-5.5-r` | Parity | 40 scripts | not run |
+| BRC32 (5.5) | `borland-brc32-5.5-r` | Parity, BRCC32 and ILINK32 included | 40 scripts | not run |
+| ILINK32 (5.5) with RLINK32 and LNKDFM50 | `borland-ilink32-5.5-r` | Parity. Incremental links (`-Gi`) not checked | 30 links | not run |
 | TASM32 | | Missing input: `TASM32.EXE` | | |
 | BCC and TLINK (3.1) | | Not working: DPMI programs, the DOS host is real mode only | | |
 | TASM (3.1) | | Not started | | |
 
 ## Compared on the current code
 
-Every program in `tools/` that works was compared again. All were rebuilt on the final host code first, except the MS C,
-Borland, LINK 5.30 and TLINK32 programs on linux-x64.
+The host changed with Visual C++ 7.1. What was rebuilt on it and compared again:
 
-- **linux-x64:** every set in the tables. The LINK rows also cover the dump, disassembly and edit sets for 5.0, 6.0 RTM
-  and SP5.
-- **Windows x64 and x86, under Wine:** the side tools, the linkers with their relinks, RC and CVTRES on every set. The
-  VC5/VC6 compilers ran all 209 cases on builds from just before a last tidy-up of the memory code and 79 of them on the final
-  builds (SP5 PP on x64: 15).
-- **Not rerun:** `bcc32` and the BCC32 releases, `msc7-r`, `msc6-r` and `vc15-r`. None of them has been compared on
-  Windows since the host changed. `/PDB:NONE` links were not rerun either.
+- **linux-x64, in full:** the 7.1 linker's 18 `/LTCG` and `/Zi` links, and the 5.0 and 6.0 linkers (60 links and 12 relinks
+  each).
+- **linux-x64, a sample:** 40 jobs of each Visual C++ compiler, 20 of each CVTRES and RC, 12 of the Borland tools, LIB, RC 3.11
+  and TLINK32.
+- **Windows x64, a sample:** the 7.1 compiler and linker and the 6.0 SP5 PP compiler and linker, 30 jobs each.
+- **Not yet, on the last change:** Windows x86, and the other Windows builds. Their counts in the tables are from earlier builds.
+- **Not rerun:** `bcc32` and the BCC32 releases, `msc7-r`, `msc6-r` and `vc15-r`, on any system, and `/PDB:NONE` links.
 - Nothing has been run on a real Windows machine.

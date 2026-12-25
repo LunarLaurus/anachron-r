@@ -1,0 +1,8 @@
+account 0 savings      73756 cents
+account 1 checking    -10000 cents
+savings balance          73756 (want 73756)
+checking balance         -10000 (want -10000)
+refused operations       2 (want 2)
+net from month ends      -4244 (want -4244)
+script length            13 (want 13)
+failures: 0

@@ -1,0 +1,28 @@
+fade 200 at 8/16       got 100 want 100 ok
+fade 100 at 8/16       got 50 want 50 ok
+fade 50 at 8/16        got 25 want 25 ok
+fade 255 at 16/16      got 255 want 255 ok
+fade 255 at 0/16       got 0 want 0 ok
+level 16 palette checksum 1860544283
+level 12 palette checksum 3248578825
+level  8 palette checksum 341646071
+level  4 palette checksum 1729680613
+level  0 palette checksum 0
+black checksum         got 0 want 0 ok
+query 0 nearest 2 dist 150
+query 1 nearest 0 dist 300
+query 2 nearest 8 dist 192
+query 3 nearest 10 dist 0
+query 4 nearest 12 dist 776
+query 5 nearest 0 dist 4096
+query 6 nearest 11 dist 8192
+manhattan red          got 2 want 2 ok
+manhattan dist         got 20 want 20 ok
+random queries 300, mismatches 0
+random mismatches      got 0 want 0 ok
+pack 12 34 56          got 1193046 want 1193046 ok
+555 of (255,128,0): r=31 g=16 b=0
+555 red field          got 31 want 31 ok
+555 green field        got 16 want 16 ok
+555 blue field         got 0 want 0 ok
+palette: all checks passed

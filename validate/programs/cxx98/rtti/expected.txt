@@ -1,0 +1,21 @@
+shape 100 area 6 drawable yes
+shape 101 area 12 drawable yes
+shape 102 area 20 drawable yes
+shape 103 area 1 drawable yes
+shape 104 area 0 drawable no
+four shapes are drawable                 yes
+layers add to 10                         yes
+total area is 39                         yes
+exactly one plain Box                    yes
+downcast to Tagged succeeds              yes
+Box pointer is the same object           yes
+typeid differs for Tagged and Box        yes
+typeid of Tagged is Tagged               yes
+void pointers agree for Tagged           yes
+reference cast of Plain throws           yes
+pointer cast of Plain gives null         yes
+movable reaches sprite                   yes
+badge is drawn as a sprite               yes
+paint count total 4
+painted four times                       yes
+0 of 14 checks failed

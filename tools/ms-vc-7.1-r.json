@@ -1,0 +1,4 @@
+{"name": "ms-vc-7.1-r", "kind": "pe32", "exe": "BIN/CL.EXE", "keep_case": true, "env": {"INCLUDE": "C:\\INCLUDE", "LIB": "C:\\LIB"}, "reference_temp": "D:\\", "volatile": ["coff-timestamp", "pdb-id", "pch-image"],
+ "modules": [["BIN/CL.EXE", "400000"], ["BIN/C1.DLL", "420000"], ["BIN/C1XX.DLL", "510000"], ["BIN/C2.DLL", "730000"],
+             ["BIN/MSPDB71.DLL", "900000"], ["BIN/MSOBJ71.DLL", "940000"], ["BIN/MSVCP71.DLL", "960000"], ["BIN/MSVCR71.DLL", "9e0000"]],
+ "cflags": ["-DMASK=0xfffffffu", "-DFASTMEM", "-DWINDOWS=0x0a280105u"], "gen_env": {"GEN_BLOCKS": "1"}}

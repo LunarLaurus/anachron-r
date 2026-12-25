@@ -1,0 +1,14 @@
+dead state                 got 6 want 6 ok
+dead alive bit             got 0 want 0 ok
+angry idle attacks         got 4 want 4 ok
+attack hurts foe           got 8 want 8 ok
+calm idle flees            got 3 want 3 ok
+sleep wakes at 10          got 0 want 0 ok
+sleep energy               got 10 want 10 ok
+low energy sets hungry     got 1 want 1 ok
+no friendly fire           got 0 want 0 ok
+friendly foe intact        got 10 want 10 ok
+final states: 0 2 3 0 0 0 7
+final hp sum 42
+state invariant breaks     got 0 want 0 ok
+creature: all checks passed

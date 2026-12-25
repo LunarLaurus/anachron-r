@@ -1,0 +1,1 @@
+{"name": "borland-brcc32-5.5-r", "kind": "pe32", "exe": "BIN/BRCC32.EXE", "keep_case": true, "env": {"INCLUDE": "C:\\INCLUDE"}, "modules": [["BIN/BRCC32.EXE", "400000"], ["BIN/RW32CORE.DLL", "500000"]], "cflags": ["-DMASK=0xfffffffu", "-DFASTMEM"], "gen_env": {"GEN_BLOCKS": "1", "GEN_POINTERS": "1"}}

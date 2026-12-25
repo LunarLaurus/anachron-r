@@ -30,8 +30,47 @@ static int reserve(void) {
     if (!VirtualFree(at, 0, MEM_RELEASE)) return 4;
     if (VirtualAlloc(at, 0x10000, MEM_RESERVE, PAGE_NOACCESS) != at || at[5]) return 5;
     if (VirtualAlloc(hole, 0x20000, MEM_RESERVE, PAGE_NOACCESS)) return 6;          /* reaches 0x40000000 */
+    VirtualAlloc(0, 0x1000, MEM_RESERVE, PAGE_NOACCESS);
+    if ((unsigned)VirtualAlloc(0, 0x1000, MEM_RESERVE, PAGE_NOACCESS) & 0xffff) return 7;     /* on a 64 KB boundary */
     return 0;
 }
+/* a view takes five arguments: a sixth word on the stack is not a chosen address */
+static int view(void) {
+    HANDLE f = CreateFileA("map.bin", GENERIC_READ | GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 0, 0), m; DWORD done; char *p;
+    WriteFile(f, "abcd", 4, &done, 0); m = CreateFileMappingA(f, 0, PAGE_READONLY, 0, 0, 0);
+    __asm__ volatile ("push $0x50001234; push $0; push $0; push $0; push $4; push %1; call *%2; pop %%ecx"
+                      : "=a"(p) : "r"(m), "r"(MapViewOfFile) : "ecx", "edx", "memory");
+    return !p || p[0] != 'a' || p[3] != 'd';
+}
+/* names come back as they are on the disk, a folder with its separator too; a missing file has none */
+static int names(void) {
+    typedef DWORD (WINAPI *Long)(const WCHAR *, WCHAR *, DWORD);
+    Long full = (Long)GetProcAddress(LoadLibraryA("kernel32.dll"), "GetLongPathNameW"); WCHAR out[64]; int i;
+    static const WCHAR ask[] = L"c:\\\\bin\\\\", want[] = L"c:\\\\BIN\\\\";
+    if (!full) return 1;
+    if (full(ask, out, 64) != 7) return 2;
+    for (i = 0; i < 7; i++) if (out[i] != want[i]) return 3;
+    if (GetShortPathNameW(ask, out, 64) != 7 || out[3] != 'B') return 4;
+    if (full(L"c:\\\\bin\\\\nothing", out, 64)) return 5;
+    return 0;
+}
+static int top_down(void) {
+    char *low = VirtualAlloc(0, 0x10000, MEM_RESERVE, PAGE_NOACCESS), *high = VirtualAlloc(0, 0x10000, MEM_RESERVE | MEM_TOP_DOWN, PAGE_NOACCESS);
+    char *next = VirtualAlloc(0, 0x10000, MEM_RESERVE, PAGE_NOACCESS);
+    return !(high > next && next > low);
+}
+/* a null pointer raises an exception the program can catch, which is how a compiler reports an internal error */
+int caught, where, saved_sp; extern char np_after[]; int np(int write);
+EXCEPTION_DISPOSITION __cdecl np_handler(EXCEPTION_RECORD *r, void *frame, CONTEXT *c, void *d) {
+    (void)frame; (void)d;
+    if (r->ExceptionCode != 0xc0000005 || r->NumberParameters != 2) return ExceptionContinueSearch;
+    caught++; where = (int)r->ExceptionInformation[1] + 1000 * (int)r->ExceptionInformation[0];
+    c->Eip = (DWORD)np_after; return ExceptionContinueExecution;
+}
+__asm__(".globl _np\\n.globl _np_after\\n_np: mov 4(%esp),%ecx\\n push $_np_handler\\n push %fs:0\\n mov %esp,%fs:0\\n mov %esp,_saved_sp\\n"
+        " xor %eax,%eax\\n test %ecx,%ecx\\n jne 2f\\n mov 9(%eax),%edx\\n jmp 1f\\n2: movl $5,4(%eax)\\n jmp 1f\\n"
+        "_np_after: mov _saved_sp,%esp\\n1: pop %fs:0\\n add $4,%esp\\n mov _where,%eax\\n ret\\n");
+static int null_pointer(void) { return np(0) != 9 || np(1) != 1004 || caught != 2; }
 void start(void) {
     int (*twice)(int) = (int (*)(int))GetProcAddress(LoadLibraryA("late"), "twice");
     int s = 0, i, n = 0; char text[32], rev[16]; DWORD done;
@@ -40,7 +79,7 @@ void start(void) {
     for (i = 0; i < n; i++) text[i] = rev[n - 1 - i];
     text[n++] = '\\n';
     WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), text, (DWORD)n, &done, 0);
-    ExitProcess(7 + 10 * reserve());
+    { int wrong = reserve(); if (!wrong && view()) wrong = 20; if (!wrong && (wrong = names())) wrong += 30; if (!wrong && top_down()) wrong = 40; if (!wrong && null_pointer()) wrong = 45; ExitProcess(7 + 5 * wrong); }
 }
 '''
 work = tempfile.mkdtemp(prefix='selftestmod')
@@ -58,7 +97,9 @@ env = dict(os.environ, RECOMP_WORK=work + '/work')
 r = subprocess.run([sys.executable, ROOT + '/tools/recompile.py', 'build', spec, work + '/install'], env=env, capture_output=True, text=True)
 if r.returncode: sys.exit('selftest_modules FAILED to build:\n' + r.stdout[-1000:] + r.stderr[-2000:])
 exe = work + '/work/selftestmod/build/linux-x64/selftestmod'
-r = subprocess.run([exe], env=dict(env, TOOLSET=work + '/install', STATS='1'), capture_output=True, timeout=60)
 want = b'%d\n' % (2 * sum(range(1000)) + 50 + 5)
-if (r.stdout, r.returncode) != (want, 7): sys.exit(f'selftest_modules FAILED: {r.stdout!r} exit {r.returncode}, wanted {want!r} exit 7\n{r.stderr.decode()[-1000:]}')
-print(r.stderr.decode().strip()); shutil.rmtree(work); print('selftest_modules ok')
+for extra in ({}, {'MSC7_INTERP': '1'}):                      # the lifted code, then the interpreter alone
+  r = subprocess.run([exe], cwd=work, env=dict(env, TOOLSET=work + '/install', STATS='1', **extra), capture_output=True, timeout=120)
+  if (r.stdout, r.returncode) != (want, 7): sys.exit(f'selftest_modules FAILED: {r.stdout!r} exit {r.returncode}, wanted {want!r} exit 7\n{r.stderr.decode()[-1000:]}')
+  print(r.stderr.decode().strip())
+shutil.rmtree(work); print('selftest_modules ok')

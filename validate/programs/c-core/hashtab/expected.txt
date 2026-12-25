@@ -1,0 +1,8 @@
+text: 4000 tokens, 23 distinct words, most common "the" (601 times)
+buckets: 256, empty 233, longest chain 1
+keys: 500 inserted, 167 removed, 356 left, value sum 154611
+deleting an absent key returns 0
+after reinserting 167 keys, 523 entries
+key of 23 characters rejected: yes
+hash of "the" is b40eb21c
+0 failures

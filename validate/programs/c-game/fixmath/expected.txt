@@ -1,0 +1,26 @@
+mul 3*2            got 393216 want 393216 ok
+mul -1.5*2         got -196608 want -196608 ok
+mul 0.5*0.25       got 8192 want 8192 ok
+div 1/3            got 21845 want 21845 ok
+div -10/4          got -163840 want -163840 ok
+div 7/2            got 229376 want 229376 ok
+sin 30             got 32768 want 32768 ok
+sin 45             got 46341 want 46341 ok
+sin 90             got 65536 want 65536 ok
+sin 210            got -32768 want -32768 ok
+sin -90            got -65536 want -65536 ok
+sin 450            got 65536 want 65536 ok
+cos 60             got 32768 want 32768 ok
+cos 0              got 65536 want 65536 ok
+cos 180            got -65536 want -65536 ok
+(1,0) rotated 30: x=56756 y=32768
+(3,4) rotated 90: x=-262144 y=196608
+rot90 x            got -262144 want -262144 ok
+rot90 y            got 196608 want 196608 ok
+rot45 x            got 0 want 0 ok
+rot45 y            got 92682 want 92682 ok
+sin^2+cos^2 worst deviation 2 (limit 8)
+half-turn symmetry failures 0
+random mul mismatches 0 of 1000
+random div mismatches 0 of 1000
+fixmath: all checks passed

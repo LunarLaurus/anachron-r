@@ -1,0 +1,28 @@
+ 1 add    acc      7 depth 0
+ 2 mul    acc     21 depth 0
+ 3 push   acc     21 depth 1
+ 4 add    acc    121 depth 1
+ 5 store  acc    121 depth 1
+ 6 mul    acc    605 depth 1
+ 7 mod    acc    605 depth 1
+ 8 push   acc    605 depth 2
+ 9 add    acc    614 depth 2
+10 pop    acc    605 depth 1
+11 add    acc    645 depth 1
+12 store  acc    645 depth 1
+13 load   acc    121 depth 1
+14 pop    acc     21 depth 0
+15 neg    acc    -21 depth 0
+16 mod    acc    -21 depth 0
+17 mul    acc    -42 depth 0
+18 pop    acc    -42 depth 0
+19 load   acc    645 depth 0
+20 mod    acc     63 depth 0
+21 add    acc   5063 depth 0
+commands run           21 (want 21)
+plain final            5063 (want 5063)
+plain errors           2 (want 2)
+plain depth            0 (want 0)
+clamped final          1000 (want 1000)
+clamped errors         2 (want 2)
+failures: 0

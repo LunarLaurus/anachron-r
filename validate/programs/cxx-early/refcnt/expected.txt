@@ -1,0 +1,15 @@
+count with holder      2 (want 2)
+count in argument      3 (want 3)
+count after call       2 (want 2)
+log after assign       1 (want 1)
+count of a with c      3 (want 3)
+shared sum via c       11 (want 11)
+count after block      2 (want 2)
+count x,y              2 (want 2)
+log inside block       1 (want 1)
+log after x,y          1 (want 1)
+count after reset      1 (want 1)
+life: [n1 n2 f2 n3 f3 f1 ]
+final log matches      1 (want 1)
+holder tag             5 (want 5)
+failures: 0

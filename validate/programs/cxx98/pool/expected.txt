@@ -1,0 +1,21 @@
+pool full after four           4 (want 4) ok
+fifth allocation: pool: exhausted
+fifth allocation refused       1 (want 1) ok
+in use after two frees         2 (want 2) ok
+cells are reused               4 (want 4) ok
+live widgets                   4 (want 4) ok
+reused scores                  21 (want 21) ok
+empty after deleting all       0 (want 0) ok
+gadget score is virtual        60 (want 60) ok
+gadget cell returned           0 (want 0) ok
+one user                       1 (want 1) ok
+two users                      2 (want 2) ok
+shared score                   20 (want 20) ok
+back to one user               1 (want 1) ok
+old object freed on assign     1 (want 1) ok
+new object score               21 (want 21) ok
+arena holds 3 sparks, sum 18
+spark sum                      18 (want 18) ok
+arena count                    3 (want 3) ok
+live widgets at end            1 (want 1) ok
+0 check(s) failed

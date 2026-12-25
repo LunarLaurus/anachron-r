@@ -1,0 +1,17 @@
+opaque in ring         got 37 want 37 ok
+ring drawn             got 37 want 37 ok
+ring clipped           got 0 want 0 ok
+check top-left drawn   got 6 want 6 ok
+check top-left clip    got 18 want 18 ok
+solid flipped drawn    got 16 want 16 ok
+solid flipped clip     got 0 want 0 ok
+right edge drawn       got 2 want 2 ok
+right edge clipped     got 14 want 14 ok
+off screen drawn       got 0 want 0 ok
+off screen clipped     got 16 want 16 ok
+random blits 400, drawn 4227, clipped 7974
+random drawn match     got 4227 want 4227 ok
+random clip match      got 7974 want 7974 ok
+byte mismatches        got 0 want 0 ok
+checksum of screen 2450132249
+blit: all checks passed
