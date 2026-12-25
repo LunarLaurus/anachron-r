@@ -52,8 +52,10 @@ class FetchHx(unittest.TestCase):
                 out = fetch_hx.install(os.path.join(d, 'out'), zp)
             finally:
                 fetch_hx.ZIP_SIZE, fetch_hx.ZIP_SHA256, fetch_hx.EXE_SHA256 = saved
-            self.assertEqual(open(out, 'rb').read(), b'MZ fake')
-            self.assertEqual(open(os.path.join(d, 'out', 'HXRT.TXT'), 'rb').read(), b'notice')
+            with open(out, 'rb') as f:
+                self.assertEqual(f.read(), b'MZ fake')
+            with open(os.path.join(d, 'out', 'HXRT.TXT'), 'rb') as f:
+                self.assertEqual(f.read(), b'notice')
 
 
 if __name__ == '__main__':

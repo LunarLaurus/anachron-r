@@ -53,9 +53,11 @@ def install(dest, zip_path=None):
         notice = next((z.read(n) for u, n in sorted(names.items()) if u.rsplit('/', 1)[-1] == 'HXRT.TXT'), None)
     os.makedirs(dest, exist_ok=True)
     out = os.path.join(dest, 'HDPMI32.EXE')
-    open(out, 'wb').write(exe)
+    with open(out, 'wb') as f:
+        f.write(exe)
     if notice is not None:
-        open(os.path.join(dest, 'HXRT.TXT'), 'wb').write(notice)
+        with open(os.path.join(dest, 'HXRT.TXT'), 'wb') as f:
+            f.write(notice)
     return out
 
 
