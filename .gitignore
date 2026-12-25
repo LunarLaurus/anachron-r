@@ -1,0 +1,30 @@
+# original Microsoft files, anything generated from them, and local outputs stay out of git
+.deps/
+toolset/
+build/
+runs/
+tests/
+results/
+validate/work/
+__pycache__/
+*.so
+*.o
+*.obj
+*.OBJ
+bin/kwajx
+recomp/out*/
+recomp/profile*/
+recomp/*.so
+recomp/c23.c
+recomp/c23.c.tab
+recomp/seg*.c
+recomp/undef.h
+recomp/difftest
+recomp/*.txt
+recomp/corpus-results*.json
+native/build*/
+# prebuilt binaries stay local; HX's DPMI host is downloaded by scripts/fetch_hx.py, and only its notice is kept here
+prebuilt/*
+!prebuilt/dos/
+prebuilt/dos/*
+!prebuilt/dos/HXRT.TXT

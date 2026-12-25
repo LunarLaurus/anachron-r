@@ -1,0 +1,3 @@
+{"name": "ms-vc-rc-6.0-r", "kind": "pe32", "exe": "BIN/RC.EXE", "keep_case": true, "volatile": ["temp-names"], "env": {"INCLUDE": "C:\\INCLUDE"},
+ "modules": [["BIN/RC.EXE", "1000000"], ["BIN/RCDLL.DLL", "800000"], ["BIN/MSVCRT.DLL", "f00000"]],
+ "cflags": ["-DMASK=0xfffffffu", "-DFASTMEM"], "gen_env": {"GEN_BLOCKS": "1", "GEN_POINTERS": "1"}}

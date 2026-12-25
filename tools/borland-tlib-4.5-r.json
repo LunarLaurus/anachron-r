@@ -1,0 +1,1 @@
+{"name": "borland-tlib-4.5-r", "kind": "pe32", "exe": "BIN/TLIB.EXE", "keep_case": true, "cflags": ["-DMASK=0xfffffffu", "-DFASTMEM"], "gen_env": {"GEN_BLOCKS": "1"}, "volatile": ["tlib-dictionary-tail"]}

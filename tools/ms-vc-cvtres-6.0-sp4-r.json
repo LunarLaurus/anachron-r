@@ -1,0 +1,1 @@
+{"name": "ms-vc-cvtres-6.0-sp4-r", "kind": "pe32", "exe": "BIN/CVTRES.EXE", "keep_case": true, "volatile": ["link-clock"], "modules": [["BIN/CVTRES.EXE", "1000000"], ["BIN/MSVCRT.DLL", "f00000"]], "cflags": ["-DMASK=0xfffffffu", "-DFASTMEM"], "gen_env": {"GEN_BLOCKS": "1", "GEN_POINTERS": "1"}}

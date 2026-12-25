@@ -1,0 +1,11 @@
+{
+  "name": "msc6",
+  "toolset": "toolset",
+  "dos_version": "5.0",
+  "env": {"PATH": "C:\\BIN"},
+  "cases": [
+    {"name": "run-hello", "src": "runs/t6-src",
+     "cmds": ["D:\\HELLO.EXE > OUT.TXT", "ECHO done > DONE.TXT"],
+     "expect": ["DONE.TXT", "OUT.TXT"], "timeout": 60}
+  ]
+}

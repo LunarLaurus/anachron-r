@@ -1,0 +1,2 @@
+{"name": "tlink32", "kind": "pe32", "exe": "BIN/TLINK32.EXE", "keep_case": true, "volatile": ["pe-timestamp"],
+ "cflags": ["-DMASK=0xfffffffu", "-DFASTMEM"], "gen_env": {"GEN_BLOCKS": "1"}}

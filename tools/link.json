@@ -1,0 +1,4 @@
+{"name": "link", "kind": "dos16", "exe": "BIN/LINK.EXE",
+ "env": {"LIB": "C:\\LIB"},
+ "reference_carve": ["BIN/LINK.EXE"],
+ "volatile": ["cv-segmap-write"]}

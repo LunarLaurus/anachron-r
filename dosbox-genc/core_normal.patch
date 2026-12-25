@@ -1,0 +1,64 @@
+--- src/cpu/core_normal.cpp.orig
++++ src/cpu/core_normal.cpp
+@@ -18,6 +18,8 @@
+ 
+ #include <stdio.h>
+ 
++#include <stdlib.h>
++#include <set>
+ #include "dosbox.h"
+ #include "mem.h"
+ #include "cpu.h"
+@@ -136,6 +138,16 @@
+ 
+ #define EALookupTable (core.ea_table)
+ 
++#include "genc.inl"
++
++// Trace hook: set DOSBOX_TRACE=<file> to log one line per executed instruction.
++static FILE *dos_trace_fp=NULL;
++static bool dos_trace_init=false;
++// DOSBOX_COVER=<file>: log each CS:IP once, with 12 bytes from that address.
++static FILE *dos_cover_fp=NULL;
++static std::set<Bit32u> dos_seen;
++static std::set<unsigned long long> dos_seen32;
++
+ Bits CPU_Core_Normal_Run(void) {
+ 	while (CPU_Cycles-->0) {
+ 		LOADIP;
+@@ -145,6 +157,35 @@
+ 		BaseDS=SegBase(ds);
+ 		BaseSS=SegBase(ss);
+ 		core.base_val_ds=ds;
++		genc::init();
++		if (genc::out_path && (!cpu.pmode || (reg_flags & FLAG_VM)))
++			genc::step((Bit16u)SegValue(cs),(Bit16u)reg_eip,core.cseip);
++		if (!dos_trace_init) {
++			dos_trace_init=true;
++			const char *tp=getenv("DOSBOX_TRACE");
++			if (tp) dos_trace_fp=fopen(tp,"w");
++			const char *cp=getenv("DOSBOX_COVER");
++			if (cp) dos_cover_fp=fopen(cp,"w");
++		}
++		if (dos_cover_fp && cpu.pmode && cpu.code.big && dos_seen32.insert(((unsigned long long)LoadMd(core.cseip)<<32)|(Bit32u)reg_eip).second) {
++			fprintf(dos_cover_fp,"P %04X %08X ",(unsigned)SegValue(cs),(unsigned)reg_eip);
++			for (int i=0;i<12;i++) fprintf(dos_cover_fp,"%02X",(unsigned)LoadMb(core.cseip+i));
++			fprintf(dos_cover_fp,"\n");
++		}
++		if (dos_cover_fp && !cpu.pmode && dos_seen.insert(((Bit32u)SegValue(cs)<<16)|(reg_eip&0xffff)).second) {
++			fprintf(dos_cover_fp,"%04X:%04X ",(unsigned)SegValue(cs),(unsigned)(reg_eip&0xffff));
++			for (int i=0;i<12;i++) fprintf(dos_cover_fp,"%02X",(unsigned)LoadMb(core.cseip+i));
++			fprintf(dos_cover_fp,"\n");
++			fflush(dos_cover_fp);
++		}
++		if (dos_trace_fp) {
++			FillFlags();
++			fprintf(dos_trace_fp,"%04X:%08X ax=%08X bx=%08X cx=%08X dx=%08X si=%08X di=%08X bp=%08X sp=%08X ds=%04X es=%04X ss=%04X fl=%08X\n",
++				(unsigned)SegValue(cs),(unsigned)reg_eip,(unsigned)reg_eax,(unsigned)reg_ebx,(unsigned)reg_ecx,(unsigned)reg_edx,
++				(unsigned)reg_esi,(unsigned)reg_edi,(unsigned)reg_ebp,(unsigned)reg_esp,
++				(unsigned)SegValue(ds),(unsigned)SegValue(es),(unsigned)SegValue(ss),(unsigned)reg_flags);
++			fflush(dos_trace_fp);
++		}
+ #if C_DEBUG
+ #if C_HEAVY_DEBUG
+ 		if (DEBUG_HeavyIsBreakpoint()) {

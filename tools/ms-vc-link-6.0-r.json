@@ -1,0 +1,3 @@
+{"name": "ms-vc-link-6.0-r", "kind": "pe32", "exe": "BIN/LINK.EXE", "keep_case": true, "env": {"LIB": "C:\\LIB"}, "volatile": ["link-clock"], "reference_ram_mb": 64,
+ "modules": [["BIN/LINK.EXE", "400000"], ["BIN/CVPACK.EXE", "400000"], ["BIN/MSPDB60.DLL", "e00000"], ["BIN/MSVCRT.DLL", "f00000"], ["BIN/IMAGEHLP.DLL", "c00000"], ["BIN/MSDIS110.DLL", "a00000"], ["BIN/MSVCP60.DLL", "900000"]],
+ "cflags": ["-DMASK=0x7fffffffu", "-DFASTMEM"], "gen_env": {"GEN_BLOCKS": "1", "GEN_POINTERS": "1"}}

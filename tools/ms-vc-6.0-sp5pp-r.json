@@ -1,0 +1,4 @@
+{"name": "ms-vc-6.0-sp5pp-r", "kind": "pe32", "exe": "BIN/CL.EXE", "keep_case": true, "env": {"INCLUDE": "C:\\INCLUDE", "LIB": "C:\\LIB"}, "volatile": ["coff-timestamp"],
+ "modules": [["BIN/CL.EXE", "400000"], ["BIN/C1.DLL", "800000"], ["BIN/C1XX.DLL", "a00000"], ["BIN/C2.DLL", "c00000"],
+             ["BIN/MSPDB60.DLL", "e00000"], ["BIN/MSVCRT.DLL", "f00000"]],
+ "cflags": ["-DMASK=0xfffffffu", "-DFASTMEM"], "gen_env": {"GEN_BLOCKS": "1"}}

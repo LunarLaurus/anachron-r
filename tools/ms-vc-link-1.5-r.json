@@ -1,0 +1,4 @@
+{"name": "ms-vc-link-1.5-r", "kind": "pe32", "exe": "BIN/LINK.EXE", "keep_case": true, "env": {"LIB": "C:\\LIB"}, "volatile": ["temp-names", "link-clock"],
+ "modules": [["BIN/LINK.EXE", "400000"], ["BIN/CVPACK.EXE", "400000"]],
+ "cflags": ["-DMASK=0xfffffffu", "-DFASTMEM"],
+ "gen_env": {"GEN_BLOCKS": "1", "GEN_POINTERS": "1"}}

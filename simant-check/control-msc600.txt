@@ -1,0 +1,6 @@
+S1.OBJ     _ABS             20 bytes  0 masked  seg1:9714
+S2.OBJ     _GImgSize        38 bytes  0 masked  NO MATCH
+S3.OBJ     _GPicSize        39 bytes  0 masked  NO MATCH
+S4.OBJ     _GSetAttrib      50 bytes  12 masked  seg2:19b4
+S5.OBJ     _TileIsVisible   74 bytes  16 masked  NO MATCH
+2 of 5 functions found

@@ -1,0 +1,9 @@
+{
+  "jobs_root": ".deps/regress-jobs",
+  "checks": [
+    {"name": "link530", "tool": "link", "install": "/path/c700", "train": {"make": ["tools/jobs/link_jobs.py", "{jobs}", "build/msc7-r", "/path/c700", "--random", "20", "--seed", "11"]}, "make": ["tools/jobs/link_jobs.py", "{jobs}", "build/msc7-r", "/path/c700", "--random", "20", "--seed", "9090"]},
+    {"name": "link530-segmap", "tool": "link", "install": "/path/c700", "make": ["tools/jobs/link_jobs.py", "{jobs}", "build/msc7-r", "/path/c700", "--random", "20", "--seed", "4321"]},
+    {"name": "link50", "tool": "ms-vc-link-5.0-sp3-r", "install": "/path/vc5", "allow": "linkdiff", "make": ["tools/jobs/vc_link_jobs.py", "{jobs}", "909", "60", ".deps/tools/ms-vc-5.0-sp3-r/build/linux-x64/ms-vc-5.0-sp3-r", "/path/vc5"]},
+    {"name": "rc50", "tool": "ms-vc-rc-5.0-sp3-r", "install": "/path/vc5", "make": ["tools/jobs/rc_jobs.py", "{jobs}", "515", "60"]}
+  ]
+}

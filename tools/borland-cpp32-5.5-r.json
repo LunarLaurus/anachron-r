@@ -1,0 +1,1 @@
+{"name": "borland-cpp32-5.5-r", "kind": "pe32", "exe": "BIN/CPP32.EXE", "keep_case": true, "cflags": ["-DMASK=0xfffffffu", "-DFASTMEM"], "gen_env": {"GEN_BLOCKS": "1"}}

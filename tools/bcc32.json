@@ -1,0 +1,2 @@
+{"name": "bcc32", "kind": "pe32", "exe": "BIN/BCC32.EXE", "keep_case": true,
+ "cflags": ["-DMASK=0xfffffffu", "-DFASTMEM"], "gen_env": {"GEN_BLOCKS": "1"}}

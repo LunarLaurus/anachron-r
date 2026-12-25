@@ -1,0 +1,1 @@
+{"name": "borland-implib-5.5-r", "kind": "pe32", "exe": "BIN/IMPLIB.EXE", "keep_case": true, "cflags": ["-DMASK=0xfffffffu", "-DFASTMEM"], "gen_env": {"GEN_BLOCKS": "1"}}

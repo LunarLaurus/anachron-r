@@ -1,0 +1,31 @@
+Anachron-R
+Copyright 2026 the Anachron-R contributors.
+
+Anachron-R's own code is licensed under the Apache License, Version 2.0 (see LICENSE). The parts below are not covered by
+that licence; each keeps its own.
+
+Third-party parts
+
+1. libmspack (Stuart Caie and contributors), a git submodule at third_party/libmspack, pinned to commit
+   4df0e3d2ba6557ff54574a7182888f8546815315 of https://github.com/kyz/libmspack. Not vendored and not modified.
+   GNU Lesser General Public License, version 2.1 (third_party/libmspack/libmspack/COPYING.LIB). It is used to build
+   kwajx (bin/kwajx.c), the tool that expands KWAJ files.
+
+2. The DOSBox patch, in dosbox-genc/ (core_normal.patch and genc.inl).
+   GNU General Public License, version 2 (dosbox-genc/COPYING), because it is a modification of DOSBox 0.74-3, which is
+   GPL-2.0-or-later. The patch and genc.inl are not under the Apache licence. They are never built into the -r programs;
+   they build a separate DOSBox used to record and compare runs.
+
+3. The HX DOS extender runtime (HDPMI32.EXE, Japheth), version 2.18, downloaded by scripts/fetch_hx.py from the
+   publisher's GitHub release and checked by sha256. It is not stored in this repository.
+   Freeware that may be used for any purpose and freely distributed with any application, as its own notice says
+   (prebuilt/dos/HXRT.TXT is the notice of version 2.17; the download brings the one for 2.18).
+
+4. Unicorn 2.1.4, fetched at build time and never stored in this repository.
+   GPL-2.0. It is linked into every -r program that build.sh produces (libunicorn.a on Linux, unicorn.dll beside the
+   executable on Windows). Each user builds the -r programs on their own machine; they are never distributed from here,
+   because they contain code translated from the original compilers. This repository does not distribute Unicorn or any -r
+   program. Anyone who did distribute a -r program would have to meet the GPL-2.0 terms for Unicorn as well.
+
+Not included, and never stored here: the original Microsoft and Borland compilers and libraries. scripts/fetch_toolset.py
+and the build scripts read them from the user's own copy or from a pinned public download, checked by hash.

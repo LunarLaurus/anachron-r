@@ -1,0 +1,607 @@
+#!/usr/bin/env python3
+"""One driver for recompiling a command-line tool from your own install into a native program.
+
+  inspect  FILE                          what the executable is and which route applies
+  imports  FILE                          (Win32) which imported calls the host still lacks
+  extract  FILE OUTDIR                   split a DOS-extender bound executable into its parts
+  init     NAME INSTALL BIN/TOOL.EXE     write tools/NAME.json
+  jobs     OUT SRCDIR --match '*.c' --args '-c {file}' [--with '*.h']     make jobs from your own files
+  build    TOOL INSTALL                  lift, compile and link (into .deps/tools/TOOL/build/TARGET)
+  run      TOOL INSTALL JOBS             run the native build over every job
+  aot      TOOL INSTALL JOBS             build, run, merge what was interpreted, rebuild, until nothing new
+  merge    TOOL DIR...                   merge profile folders (for example sent back from another machine)
+  verify   TOOL INSTALL JOBS             compare the native build with the original, file by file
+  status   TOOL                          what has been recorded
+
+TOOL is a name under tools/ or a path to a .json spec. A jobs folder holds one folder per job: its input files and a
+file ARGS with the command line. Profiles: run with DOS16_PROFILE=dir (DOS tools) or MSC7_PROFILE=dir (Win32 tools).
+env: DOSBOX (reference for DOS tools; also needed by nothing else), UC (unpacked unicorn wheel for the target).
+Builds contain translated code of YOUR copy of the tool: do not publish them or the .deps folder."""
+import atexit, argparse, fnmatch, glob, hashlib, inspect, json, os, re, shutil, subprocess, sys, collections, tempfile, time
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT + '/recomp')
+
+def die(msg): sys.exit('recompile: ' + msg)
+
+# ---------------------------------------------------------------- executables
+def u16(d, a): return d[a] | d[a + 1] << 8 if a + 2 <= len(d) else 0
+
+def mz_parts(d):
+    """(offset, end) of each MZ program laid end to end on paragraph boundaries"""
+    at, out = 0, []
+    while d[at:at + 2] == b'MZ':
+        end = at + u16(d, at + 4) * 512 - ((512 - u16(d, at + 2)) % 512)
+        out.append((at, end)); at = (end + 15) & ~15
+    return out
+
+def carve(d):
+    """the program inside a DOSX16 bound executable (what the native host runs), or the file unchanged"""
+    return d[mz_parts(d)[-1][0]:] if b'DOSX16' in d[:4096] else d
+
+def describe(d):
+    if d[:2] != b'MZ': return None, 'not an MZ executable'
+    if b'DOSX16' in d[:4096]:
+        return 'dos16', 'bound to the Microsoft 286 DOS extender: parts at ' + ', '.join('0x%x' % a for a, _ in mz_parts(d)) + '; the last one is the program'
+    lfa = d[60] | d[61] << 8 | d[62] << 16 | d[63] << 24 if len(d) > 64 and u16(d, 24) >= 0x40 else 0
+    sig = d[lfa:lfa + 4] if 0 < lfa < len(d) - 4 else b''
+    if sig == b'PE\0\0': return 'pe32', 'Win32 (PE) program'
+    if sig[:2] == b'NE' and len(d) > lfa + 0x36 and d[lfa + 0x36] == 1 and lfa > 0x1000:   # OS/2 header behind a DOS loader
+        return 'dos16', 'bound family-API program: its DOS stub loads it in real mode'
+    if sig[:2] == b'NE': return None, '16-bit NE (Windows or DPMI16): neither route handles it yet'
+    if sig[:2] in (b'LE', b'LX'): return None, '32-bit LE (DOS/4G and friends): neither route handles it yet'
+    return 'dos16', 'real-mode DOS program'
+
+def imports(path):
+    """[(dll, name, host can declare it, host implements it)] for a Win32 tool"""
+    from earlype import std_imports
+    from kernel32 import ARGBYTES
+    host = open(ROOT + '/native/pass.c').read() + open(ROOT + '/native/modules.c').read()
+    return [(dll, n, n in ARGBYTES, f'IS("{n}")' in host) for dll, _, n in std_imports(path)]
+
+# ---------------------------------------------------------------- spec, paths
+class Tool:
+    def __init__(self, name, target='linux-x64'):
+        path = name if name.endswith('.json') else f'{ROOT}/tools/{name}.json'
+        if not os.path.exists(path): die(f'no spec {path} (make one with: init)')
+        self.path = os.path.abspath(path); self.spec = json.load(open(path))
+        self.name, self.kind = self.spec['name'], self.spec['kind']
+        self.prog = os.path.splitext(os.path.basename(self.spec['exe']))[0].upper()
+        self.work = os.path.join(os.environ.get('RECOMP_WORK', ROOT + '/.deps/tools'), self.name)
+        self.db, self.target = self.work + '/db', target
+        self.build_dir = f'{self.work}/build/{target}'
+        self.exe = f'{self.build_dir}/{self.name}' + ('.exe' if target.startswith('windows') else '')
+        os.makedirs(self.db, exist_ok=True)
+    def install(self, path):
+        path = os.path.abspath(path)
+        if not os.path.exists(os.path.join(path, self.spec['exe'])): die(f'{path}/{self.spec["exe"]} not found')
+        return path
+    def profile_var(self): return 'DOS16_PROFILE' if self.kind == 'dos16' else 'MSC7_PROFILE'
+
+# ---------------------------------------------------------------- building
+TARGETS = {'linux-x64': (['gcc', '-m64'], 'manylinux2014_x86_64'), 'linux-x86': (['gcc', '-m32'], 'manylinux2014_i686'),
+           'windows-x64': (['x86_64-w64-mingw32-gcc'], 'win_amd64'), 'windows-x86': (['i686-w64-mingw32-gcc'], 'win32')}
+
+def unicorn(plat):
+    if os.environ.get('UC'): return os.path.abspath(os.environ['UC'])
+    d = f'{ROOT}/.deps/unicorn-{plat}'
+    if not os.path.isdir(d + '/unicorn'):
+        subprocess.run(['pip', 'download', '-q', '--no-deps', '--only-binary=:all:', '--platform', plat, 'unicorn==2.1.4', '-d', d], check=True)
+        import zipfile
+        for w in glob.glob(d + '/*.whl'): zipfile.ZipFile(w).extractall(d)
+    return d
+
+def sh(cmd, env=None):
+    r = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True)
+    if r.returncode: die('failed: ' + ' '.join(cmd) + '\n' + (r.stdout + r.stderr)[-3000:])
+    return r.stdout
+
+def newer(a, b): return os.path.exists(a) and os.path.getmtime(a) >= os.path.getmtime(b)
+
+def ident(s): return re.sub(r'\W', '_', s)
+
+def lift_key(exe, env):
+    """everything the lifted C depends on: the program, the lifter's sources and capstone, and its GEN_ settings"""
+    import capstone
+    h = hashlib.sha256()
+    for f in (exe, *[f'{ROOT}/recomp/{n}.py' for n in ('gen32', 'gen', 'earlype')]):
+        with open(f, 'rb') as o: h.update(hashlib.sha256(o.read()).digest())
+    h.update(repr((capstone.__version__, sorted((k, v) for k, v in env.items() if k.startswith('GEN_')))).encode())
+    return h.hexdigest()
+
+def lift(exe, c, env):
+    """gen32.py on exe, into c and c.tab. The result is the same for every target, so it is kept by content and shared.
+    A file that has not changed is left alone, with its date."""
+    d = f'{ROOT}/.deps/liftcache/{lift_key(exe, env)}'
+    if not os.path.isdir(d):
+        os.makedirs(os.path.dirname(d), exist_ok=True)
+        new = tempfile.mkdtemp(dir=os.path.dirname(d))
+        said = sh([sys.executable, 'recomp/gen32.py', exe, new + '/c'], env).strip().split('\n')[-1]
+        print(os.path.basename(exe), said)
+        try: os.rename(new, d)
+        except OSError: shutil.rmtree(new)                     # another build made it first
+    for kept, out in (('c', c), ('c.tab', c + '.tab')):
+        with open(f'{d}/{kept}', 'rb') as o: data = o.read()
+        if os.path.exists(out):
+            with open(out, 'rb') as o:
+                if o.read() == data: continue
+        with open(out, 'wb') as o: o.write(data)
+
+def cflags_for(t):
+    """the spec's flags. A 32-bit host cannot hold the 2 GB space incremental linking needs, so it gets 256 MB with the
+    .ilk window aliased into it (native/modules.c)"""
+    flags = t.spec.get('cflags', [])
+    if t.target.endswith('x86') and '-DMASK=0x7fffffffu' in flags:
+        return ['-DMASK=0xfffffffu' if f == '-DMASK=0x7fffffffu' else f for f in flags] + ['-DILK_WINDOW']
+    return list(flags)
+
+def build(t, install):
+    install = t.install(install)
+    cc, plat = TARGETS[t.target]; uc = unicorn(plat)
+    if shutil.which('ccache') and not os.environ.get('NO_CCACHE'):
+        cc = ['ccache', *cc]; os.environ.setdefault('CCACHE_BASEDIR', ROOT); os.environ.setdefault('CCACHE_NOHASHDIR', '1')
+    B = t.build_dir; win = t.target.startswith('windows')
+    if t.kind == 'dos16' and not glob.glob(t.db + '/*.db'):
+        print(f'warning: {t.name}: nothing recorded in {t.db}, so every instruction will be interpreted (same output, far slower); '
+              'run: recompile.py aot', file=sys.stderr)
+    os.makedirs(B + '/gen', exist_ok=True)
+    cf = cc + ['-std=c99', '-O1', *cflags_for(t), *([] if win else ['-D_GNU_SOURCE']), f'-I{B}', '-Inative', '-Irecomp', f'-I{uc}/unicorn/include']
+    objs = []
+    def compile_(src, obj, extra=(), cache=False):
+        # With ccache the compiler is always asked: it knows about headers and flags, a file date does not.
+        if not (cache and cc[0] != 'ccache' and all(newer(obj, x) for x in [src, *glob.glob(ROOT + '/recomp/*.h')])):
+            sh(cf + list(extra) + ['-c', src, '-o', obj])
+        objs.append(obj)
+    stamp = B + '/install'                      # generated code belongs to one copy of the tool
+    key = f'{install}/{t.spec["exe"]} {os.path.getsize(os.path.join(install, t.spec["exe"]))}'
+    if os.path.exists(stamp) and open(stamp).read() != key: shutil.rmtree(B); os.makedirs(B + '/gen')
+    open(stamp, 'w').write(key)
+    hdr = [f'#define TOOL_NAME "{t.prog}"', f'#define TOOL_KEEP_CASE {int(t.spec.get("keep_case", False))}',
+           '#define TOOL_ENV "' + ''.join(f'{k}={v}'.replace('\\', '\\\\').replace('"', '\\"') + '\\0' for k, v in t.spec.get('env', {}).items()) + '"']
+    open(B + '/tool.h', 'w').write('\n'.join(hdr) + '\n')
+    split = bool(t.spec.get('modules'))             # CL starts its own passes: host.c's main and process spawning serve that
+    compile_('native/host.c', B + '/host.o', [f'-DMAIN_PROGRAM="{t.prog}"'] if split else ['-DHOST_HELPERS_ONLY'])
+    if t.kind == 'dos16':
+        import emit16
+        progs = sorted({t.prog} | {os.path.basename(p)[:-3] for p in glob.glob(t.db + '/*.db')})
+        decl, rows = [], []
+        for p in progs:
+            c, o, db, fn = f'{B}/gen/{ident(p)}.c', f'{B}/{ident(p)}.rec.o', f'{t.db}/{p}.db', 'step16_' + ident(p)
+            if os.path.exists(db):
+                if not newer(c, db) or not newer(c, ROOT + '/recomp/emit16.py'):
+                    lifted, total, _ = emit16.emit(db, c); print(f'{p}: {lifted} of {total} instructions as C')
+                compile_(c, o, ['-w', f'-Dstep16={fn}'], cache=True)
+            else:
+                open(c, 'w').write('#include "rt.h"\nint step16(CPU*c,uint16_t l){(void)c;(void)l;return 0;}\n')
+                compile_(c, o, ['-w', f'-Dstep16={fn}'])
+            decl.append(f'int {fn}(CPU *, uint16_t);'); rows.append(f'{{"{p}", {fn}}}')
+        open(B + '/programs.h', 'w').write('\n'.join(decl) + '\nstatic const struct { const char *name; int (*step)(CPU *, uint16_t); } PROGRAMS[] = {' + ', '.join(rows) + '};\n')
+        compile_('native/dos16.c', B + '/dos16.o', ['-DDOS16_PROGRAMS_H="programs.h"'])
+        compile_('native/dostool.c', B + '/main.o')
+    elif t.spec.get('modules'):
+        build_modules(t, install, B, compile_)
+    else:
+        env = dict(os.environ, PASS_NAMES=t.prog, **t.spec.get('gen_env', {}))
+        exe, c, addr = os.path.join(install, t.spec['exe']), f'{B}/gen/{t.prog}.c', f'{t.db}/{t.prog}.addr'
+        lift(exe, c, env)
+        if not os.path.exists(addr): open(addr, 'w').close()
+        sh([sys.executable, 'recomp/gen32.py', '--overlay', exe, addr, c + '.tab', f'{B}/gen/{t.prog}.cold.c'], env)
+        sh([sys.executable, 'native/gen_tables.py', install, B + '/tables.c'], env)
+        compile_(c, f'{B}/{t.prog}.rec.o', ['-w', '-O2', f'-Dstep=step_{t.prog}'], cache=True)
+        compile_(f'{B}/gen/{t.prog}.cold.c', f'{B}/cold.o', ['-w', f'-Dstep_cold=step_cold_{t.prog}'])
+        compile_(B + '/tables.c', B + '/tables.o')
+        compile_('native/pass.c', B + '/pass.o'); compile_('native/petool.c', B + '/main.o')
+    libs = [f'{uc}/unicorn/lib/unicorn.dll'] if win else [f'{uc}/unicorn/lib/libunicorn.a', '-lpthread', '-lm']
+    sh(cc + ['-static', '-o', t.exe] + objs + libs)
+    if win: shutil.copy(libs[0], B)
+    print('built', t.exe)
+
+def build_modules(t, install, B, compile_):
+    """a program split into DLLs: each module is lifted for its own base (native/modules.c loads them there)"""
+    from kernel32 import ARGBYTES
+    rows, decls = [], []
+    for file, base in t.spec['modules']:
+        stem = os.path.splitext(os.path.basename(file))[0].upper(); n = ident(stem); base = int(base, 16)
+        exe, c, addr = os.path.join(install, file), f'{B}/gen/{n}.c', f'{t.db}/{stem}.addr'
+        if not os.path.exists(exe): die(f'{exe} not found')
+        env = dict(os.environ, GEN_BASE=f'{base:x}', **t.spec.get('gen_env', {}))
+        lift(exe, c, env)
+        if not os.path.exists(addr): open(addr, 'w').close()
+        sh([sys.executable, 'recomp/gen32.py', '--overlay', exe, addr, c + '.tab', f'{B}/gen/{n}.cold.c'], env)
+        compile_(c, f'{B}/{n}.rec.o', ['-w', f'-Dstep=step_{n}'], cache=True)
+        compile_(f'{B}/gen/{n}.cold.c', f'{B}/{n}.cold.o', ['-w', f'-Dstep_cold=step_cold_{n}'])
+        decls.append(f'int step_{n}(void *); int step_cold_{n}(void *);')
+        rows.append(f'{{"{file}", {base:#x}u, step_{n}, step_cold_{n}}}')
+    hosts = ', '.join(f'{{"{k}", {v}}}' for k, v in sorted(ARGBYTES.items()))
+    open(B + '/tables.c', 'w').write('\n'.join(['#include "host.h"', '#include "modtab.h"', *decls,
+        'const Module modules[] = {' + ', '.join(rows) + '};', f'const int nmodules = {len(rows)};',
+        'const HostFn hostfns[] = {' + hosts + '};', f'const int nhostfns = {len(ARGBYTES)};',
+        'const Pass passes[] = {{0, 0, 0, 0, 0}}; const int npasses = 0;', 'const Export exports_[] = {{0, 0}}; const int nexports = 0;',
+        'int run_dos16(const char *tool, const char *tail) { (void)tail; die("%s is 16-bit: not part of this build", tool); return 250; }']) + '\n')
+    compile_(B + '/tables.c', B + '/tables.o')
+    compile_('native/pass.c', B + '/pass.o', ['-DPE_MODULES'])
+
+# ---------------------------------------------------------------- jobs and running
+def jobs_in(path):
+    out = sorted(d for d in glob.glob(os.path.abspath(path) + '/*') if os.path.isfile(d + '/ARGS'))
+    if not out: die(f'no jobs in {path}: each job is a folder with its files and an ARGS file')
+    return out
+
+def args_of(job): return open(job + '/ARGS').read().strip()
+
+def snapshot(d):
+    return {f.upper(): open(os.path.join(d, f), 'rb').read() for f in os.listdir(d) if f != 'ARGS' and os.path.isfile(os.path.join(d, f))}
+
+def native_env(t, out, **extra):
+    """how to start the native build here: a Windows build runs under Wine on other systems, in a prefix of its own"""
+    if not t.target.startswith('windows') or sys.platform == 'win32': return [t.exe], dict(os.environ, **extra)
+    if not shutil.which('wine'): die('wine is needed to run a Windows build here')
+    env = {'HOME': os.environ.get('HOME', '/root'), 'PATH': '/usr/bin:/bin', 'WINEPREFIX': out + '/native-prefix', 'WINEDEBUG': '-all', **extra}
+    subprocess.run(['wineboot', '-i'], env=env, capture_output=True, check=True); subprocess.run(['wineserver', '-w'], env=env)
+    subprocess.Popen(['wineserver', '-p60'], env=env).wait(); stop_wine_at_exit(env)
+    return ['wine', t.exe], env
+
+def drop_native_prefix(out, env):
+    """a Windows build's Wine prefix is over a gigabyte: it goes even when the outputs are kept"""
+    if os.path.isdir(out + '/native-prefix'):
+        subprocess.run(['wineserver', '-k'], env=env, capture_output=True)
+        shutil.rmtree(out + '/native-prefix', ignore_errors=True)
+
+def stop_wine_at_exit(env):
+    "A wineserver left running holds a caller's pipe open, also when this program fails part way."
+    atexit.register(subprocess.run, ['wineserver', '-k'], env=env, capture_output=True)
+
+INPUT_CLOCK = 700000000                         # the date every input file gets, for the original and the recompiled tool
+
+def copy_job(job, dst):
+    """A tool may store its inputs' dates in its output (LIB does, in every member header). Both sides and every
+    later run have to see the same ones. Without that a cached original stops matching."""
+    shutil.copytree(job, dst)
+    date_inputs(dst)
+
+def date_inputs(folder):
+    for base, _, files in os.walk(folder):
+        for f in files: os.utime(os.path.join(base, f), (INPUT_CLOCK, INPUT_CLOCK))
+
+def run_native(t, install, job, work, cmd, env):
+    copy_job(job, work)
+    try: r = subprocess.run([*cmd, args_of(job)], cwd=work, env=env, capture_output=True, timeout=float(os.environ.get('JOB_TIMEOUT', 300)))
+    except subprocess.TimeoutExpired: return 'timeout', b'', ''
+    return r.returncode, r.stdout, r.stderr.decode(errors='replace')
+
+def run(t, install, jobs, out, profile=None):
+    install = t.install(install)
+    if not os.path.exists(t.exe): die('not built yet')
+    extra = {'TOOLSET': install, 'STATS': '1'}
+    if profile: os.makedirs(profile, exist_ok=True); extra[t.profile_var()] = os.path.abspath(profile)
+    shutil.rmtree(out, ignore_errors=True); os.makedirs(out)
+    cmd, env = native_env(t, os.path.abspath(out), **extra)
+    native = interp = failed = 0
+    for job in jobs_in(jobs):
+        rc, _, err = run_native(t, install, job, os.path.join(out, os.path.basename(job)), cmd, env)
+        for m in re.finditer(r'native (\d+), interpreted (\d+)', err): native += int(m[1]); interp += int(m[2])
+        if rc == 'timeout' or re.search(r'unimplemented|unhandled|unknown import|cannot ', err):
+            failed += 1; print(f'  {os.path.basename(job)}: rc={rc} {err.strip()[-200:]}')
+    total = native + interp
+    print(f'{len(jobs_in(jobs))} jobs, {failed} with host failures' + (f'; {100 * native / total:.2f}% of {total} steps ran as compiled code' if total else ''))
+    return failed
+
+# ---------------------------------------------------------------- profiles
+def merge(t, dirs):
+    """add profile entries to the database; returns how many were new"""
+    ext = 'db' if t.kind == 'dos16' else 'addr'; new = 0
+    files = collections.defaultdict(list)
+    for d in dirs:
+        for f in glob.glob(f'{d}/*.{ext}'): files[os.path.basename(f)].append(f)
+    for name, fs in files.items():
+        dst = f'{t.db}/{name}'
+        if t.kind == 'dos16':
+            import emit16
+            have = set(emit16.load(dst)) if os.path.exists(dst) else set()
+            add = set()
+            for f in fs: add |= set(emit16.load(f))
+            fresh = add - have
+            if fresh: open(dst, 'w').write(''.join(f'{k:08x} {b.hex()}\n' for k, b in sorted(have | add)))
+        else:
+            have = set(open(dst).read().split('\n')) - {''} if os.path.exists(dst) else set()
+            add = set()
+            for f in fs: add |= set(open(f).read().split('\n')) - {''}
+            fresh = add - have
+            if fresh: open(dst, 'w').write(''.join(x + '\n' for x in sorted(have | add)))
+        new += len(fresh)
+    return new
+
+def aot(t, install, jobs, rounds):
+    build(t, install)
+    for r in range(1, rounds + 1):
+        with tempfile.TemporaryDirectory() as tmp:
+            run(t, install, jobs, tmp + '/out', tmp + '/prof')
+            new = merge(t, [tmp + '/prof'])
+        print(f'round {r}: {new} new instructions or addresses')
+        if not new: break
+        build(t, install)
+
+# ---------------------------------------------------------------- the originals
+def reference_dos(t, install, jobs, out):          # jobs: a list of job folders
+    box = os.environ.get('DOSBOX') or shutil.which('dosbox') or die('set DOSBOX')
+    tree = out + '/tool'; os.makedirs(tree)
+    carved = {c.upper() for c in t.spec.get('reference_carve', [])}
+    for base, dirs, files in os.walk(install, followlinks=True):
+        rel = os.path.relpath(base, install); os.makedirs(os.path.join(tree, rel), exist_ok=True)
+        for f in files:
+            src, dst = os.path.join(base, f), os.path.join(tree, rel, f)
+            if os.path.normpath(os.path.join(rel, f)).upper() in carved: open(dst, 'wb').write(carve(open(src, 'rb').read()))
+            else: os.symlink(src, dst)
+    todo = []
+    for n, job in enumerate(jobs):
+        copy_job(job, f'{out}/d/J{n:04d}'); todo.append(n)
+    exe = 'C:\\' + t.spec['exe'].replace('/', '\\')
+    hung = set()
+    while todo:
+        bat = ['@echo off', 'set PATH=C:\\BIN'] + [f'set {k}={v}' for k, v in t.spec.get('env', {}).items()]
+        for n in todo:
+            bat += [f'cd \\J{n:04d}', f'{exe} {args_of(out + f"/d/J{n:04d}")} > \\C{n:04d}.OUT', f'echo x > \\D{n:04d}']
+        open(out + '/d/RUN.BAT', 'w', newline='\r\n').write('\n'.join(bat) + '\n')
+        open(out + '/ref.conf', 'w').write(f'[sdl]\noutput=surface\n[dosbox]\nmemsize=32\n[cpu]\ncore=normal\ncycles=max\n[autoexec]\nmount c {tree}\nmount d {out}/d\nd:\ncall RUN.BAT\nexit\n')
+        try: subprocess.run([box, '-conf', out + '/ref.conf', '-exit'], env=dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy'),
+                            capture_output=True, timeout=60 + 15 * len(todo))
+        except subprocess.TimeoutExpired: pass
+        left = [n for n in todo if not os.path.exists(f'{out}/d/D{n:04d}')]
+        if left: hung.add(left[0]); left = left[1:]          # the first unfinished job stopped the batch
+        todo = left
+    for n, job in enumerate(jobs):
+        con = f'{out}/d/C{n:04d}.OUT'
+        yield job, None if n in hung else (None, open(con, 'rb').read() if os.path.exists(con) else b'', snapshot(f'{out}/d/J{n:04d}'))
+
+def wine_prefix(t, install, out):
+    """a fresh prefix with the tool's folders on C: and out/d as D:, and the environment that runs the original in it"""
+    if not shutil.which('wine'): die('wine is needed to run the original Win32 tool')
+    pfx, d = out + '/prefix', out + '/d'
+    env = {'HOME': os.environ.get('HOME', '/root'), 'PATH': '/usr/bin:/bin', 'WINEPREFIX': pfx, 'WINEDEBUG': '-all', **t.spec.get('env', {})}
+    # the original must run on the same DLLs that were translated, not on Wine's own versions of them (its qsort
+    # orders ties differently from Microsoft's, which changes a linker's import table)
+    subprocess.run(['wineboot', '-i'], env=env, capture_output=True, check=True); subprocess.run(['wineserver', '-w'], env=env)
+    for name in os.listdir(install):
+        if os.path.isdir(f'{install}/{name}') and not os.path.exists(f'{pfx}/drive_c/{name}'): os.symlink(f'{install}/{name}', f'{pfx}/drive_c/{name}')
+    if os.path.lexists(pfx + '/dosdevices/d:'): os.remove(pfx + '/dosdevices/d:')
+    os.symlink(d, pfx + '/dosdevices/d:'); os.makedirs(d)
+    subprocess.Popen(['wineserver', '-p60'], env=env).wait(); stop_wine_at_exit(env)
+    return {**env, **dll_overrides(t.spec), **ram_shim(t.spec)}, d
+
+def ram_shim(spec):
+    """LD_PRELOAD that shows the original a machine with reference_ram_mb of memory (tools/ram64.c), or nothing"""
+    mb = spec.get('reference_ram_mb')
+    if not mb: return {}
+    src = ROOT + '/tools/ram64.c'
+    with open(src, 'rb') as o: key = hashlib.sha256(o.read() + str(mb).encode()).hexdigest()[:16]
+    out = f'{ROOT}/.deps/ramshim/{key}'; libs = []
+    for bits in ('32', '64'):
+        lib = f'{out}/ram{bits}.so'; libs.append(lib)
+        if os.path.exists(lib): continue
+        os.makedirs(out, exist_ok=True)
+        r = subprocess.run(['gcc', f'-m{bits}', '-shared', '-fPIC', '-O1', f'-DRAM_MB={mb}', src, '-o', lib, '-ldl'], capture_output=True, text=True)
+        if r.returncode: die(f'cannot build the memory shim for the reference run (needs gcc-multilib): {r.stderr[-300:]}')
+    return {'LD_PRELOAD': ':'.join(libs)}           # the loader skips the one of the other word size
+
+def run_wine(t, env, d, args):
+    return subprocess.run(['wine', 'C:\\' + t.spec['exe'].replace('/', '\\'), *args.split()], cwd=d, env=env, capture_output=True, timeout=120)
+
+def reference_wine(t, install, jobs, out):
+    env, d = wine_prefix(t, install, out)
+    for job in jobs:
+        shutil.rmtree(d); copy_job(job, d)
+        try: r = run_wine(t, env, d, args_of(job))
+        except subprocess.TimeoutExpired: yield job, None; continue
+        yield job, (r.returncode, r.stdout, snapshot(d))
+
+def tree_hash(h, root):
+    for base, dirs, files in os.walk(root, followlinks=True):
+        dirs.sort()
+        for f in sorted(files):
+            h.update(f'{os.path.relpath(os.path.join(base, f), root)}\0{os.path.getsize(os.path.join(base, f))}\0'.encode())
+            with open(os.path.join(base, f), 'rb') as o:
+                while block := o.read(1 << 20): h.update(block)
+
+class RefCache:
+    """What the original produced for a job, kept until the job, the tool's folder, its spec, DOSBox or Wine, or the way
+    the original is run changes. Only jobs that matched are kept. NO_REF_CACHE=1 runs every original again."""
+    def __init__(self, t, install, ref):
+        self.off = bool(os.environ.get('NO_REF_CACHE'))
+        self.root = os.environ.get('REF_CACHE') or os.path.join(ROOT, '.deps', 'refcache')
+        if self.off: return
+        h = hashlib.sha256(json.dumps(t.spec, sort_keys=True).encode() + (inspect.getsource(ref) + inspect.getsource(wine_prefix) + inspect.getsource(run_wine) + inspect.getsource(ram_shim) + inspect.getsource(copy_job) + inspect.getsource(date_inputs)).encode())
+        h.update(f'{INPUT_CLOCK} {os.environ.get("TZ", "")}'.encode())
+        if t.kind == 'dos16':
+            box = os.environ.get('DOSBOX') or shutil.which('dosbox') or die('set DOSBOX')
+            with open(shutil.which(box) or box, 'rb') as o: h.update(o.read())
+        else:
+            h.update(subprocess.run(['wine', '--version'], capture_output=True).stdout if shutil.which('wine') else b'')
+        if 'reference_ram_mb' in t.spec:
+            with open(ROOT + '/tools/ram64.c', 'rb') as o: h.update(o.read())
+        tree_hash(h, install); self.tool = h.hexdigest()
+
+    def path(self, job):
+        h = hashlib.sha256(); tree_hash(h, job)
+        return os.path.join(self.root, self.tool[:32], h.hexdigest()[:32])
+
+    def get(self, job):
+        """(exit code, console output, files, when it ran), or None"""
+        if self.off: return None
+        d = self.path(job)
+        try:
+            with open(d + '/meta.json') as o: m = json.load(o)
+            def read(f):
+                with open(f'{d}/{f}', 'rb') as o: return o.read()
+            return m['rc'], read('stdout'), {n: read(i) for i, n in enumerate(m['files'])}, m['when']
+        except (OSError, ValueError, KeyError): return None
+
+    def put(self, job, orig):
+        if self.off: return
+        d = self.path(job)
+        if os.path.exists(d): return
+        os.makedirs(os.path.dirname(d), exist_ok=True)
+        tmp = tempfile.mkdtemp(dir=os.path.dirname(d))
+        rc, stdout, files, when = orig
+        for name, data in [('stdout', stdout)] + [(str(i), v) for i, v in enumerate(files.values())]:
+            with open(f'{tmp}/{name}', 'wb') as o: o.write(data)
+        with open(tmp + '/meta.json', 'w') as o: json.dump({'rc': rc, 'when': when, 'files': list(files)}, o)
+        try: os.rename(tmp, d)
+        except OSError: shutil.rmtree(tmp, ignore_errors=True)       # another run stored it first
+
+def originals(t, install, jobs, out):
+    """(job, result) for every job, running the original only for those not in the cache"""
+    ref = reference_dos if t.kind == 'dos16' else reference_wine
+    cache = RefCache(t, install, ref)
+    have = {job: cache.get(job) for job in jobs_in(jobs)}
+    todo = [job for job, r in have.items() if r is None]
+    print(f'{len(have)} jobs, {len(todo)} need the original run', flush=True)
+    for job, r in have.items():
+        if r is not None: yield job, r, cache
+    if todo:
+        for job, r in ref(t, install, todo, out): yield job, None if r is None else (*r, int(time.time())), cache
+
+def mask(t, data, when=None):
+    """blank the fields a spec declares as depending on the clock, so they do not count as differences"""
+    if 'pe-timestamp' in t.spec.get('volatile', []) and data[:2] == b'MZ' and len(data) > 64:
+        h = int.from_bytes(data[60:64], 'little')
+        if data[h:h + 4] == b'PE\0\0': data = data[:h + 8] + bytes(4) + data[h + 12:]
+    if 'coff-timestamp' in t.spec.get('volatile', []) and data[:2] == b'\x4c\x01':     # an i386 object file
+        data = data[:4] + bytes(4) + data[8:]
+    if 'tlib-dictionary-tail' in t.spec.get('volatile', []) and data[:1] == b'\xf0' and data[-4:-2] == b'\xff\xff':
+        data = data[:-2] + bytes(2)          # TLIB /E ends the file two bytes after the last list, with leftover memory
+    if 'link-clock' in t.spec.get('volatile', []): data = mask_clock(data, when)
+    if 'cv-segmap-write' in t.spec.get('volatile', []): data = mask_segmap_write(data)
+    return data
+
+def mask_segmap_write(data):
+    """LINK 5.30 /CO leaves the write bit in the entries of the CodeView segment map to memory it never initialised:
+    the original alone gives other bits when only its environment changes (docs/quirks.md). Blank that bit, nothing else."""
+    if len(data) < 8 or data[-8:-4] not in (b'NB08', b'NB09'): return data
+    base = len(data) - int.from_bytes(data[-4:], 'little')
+    if base < 0 or data[base:base + 4] != data[-8:-4]: return data
+    out = bytearray(data)
+    at = base + int.from_bytes(data[base + 4:base + 8], 'little')
+    head, size, count = (int.from_bytes(data[at + i:at + j], 'little') for i, j in ((0, 2), (2, 4), (4, 8)))
+    for k in range(count):
+        entry = data[at + head + size * k:at + head + size * k + 12]
+        if len(entry) < 12: break
+        if int.from_bytes(entry[:2], 'little') != 0x12d: continue                  # sstSegMap
+        table = base + int.from_bytes(entry[4:8], 'little')
+        for i in range(int.from_bytes(data[table:table + 2], 'little')):
+            flags = table + 4 + 20 * i
+            if flags + 20 <= len(out): out[flags] &= ~2 & 0xff
+    return bytes(out)
+
+FIXED_CLOCK = 725000000                         # what the host tells a program the time is (native/pass.c)
+
+def mask_clock(data, when=None):
+    """A linker writes the time into headers, debug directories, PDBs, archive member names and map files, and runs a
+    second time for the import library. Blank every value that is the host's fixed time or a time in the last hour."""
+    now = when or int(time.time())
+    def clock(v): return v == FIXED_CLOCK or now - 3600 <= v <= now + 60
+    data = re.sub(rb'Timestamp is [0-9a-f]{8} \([^)]*\)', b'Timestamp is', data)
+    data = re.sub(rb'(?<![0-9])[0-9]{9,10} *', lambda m: b'<clock>     ' if clock(int(m[0])) else m[0], data)
+    out = bytearray(data)
+    for i in range(len(data) - 3):
+        if clock(int.from_bytes(data[i:i + 4], 'little')): out[i:i + 4] = bytes(4)
+    return bytes(out)
+
+def console(t, s):
+    """console output as verify compares it"""
+    s = s.replace(b'\r', b'')                  # RC /v prints its temporary files, named after the process id
+    return re.sub(rb'R[CD]a[0-9]{5}', b'RCtmp', s) if 'temp-names' in t.spec.get('volatile', []) else s
+
+def dll_overrides(spec):
+    """make Wine load the DLLs that were translated in place of its own"""
+    own = [os.path.splitext(os.path.basename(f))[0].lower() for f, _ in spec.get('modules', []) if f.upper().endswith('.DLL')]
+    return {'WINEDLLOVERRIDES': ','.join(own) + '=n'} if own else {}
+
+def verify(t, install, jobs, keep=None):
+    install = t.install(install)
+    if not os.path.exists(t.exe): die('not built yet')
+    out = os.path.abspath(keep or tempfile.mkdtemp(prefix='verify'))
+    if keep: shutil.rmtree(out, ignore_errors=True)
+    os.makedirs(out, exist_ok=True)
+    cmd, env = native_env(t, out, TOOLSET=install)
+    count = collections.Counter()
+    for job, orig, cache in originals(t, install, jobs, out):
+        name = os.path.basename(job)
+        if orig is None: count['original hung'] += 1; print(f'{name}: the original did not finish'); continue
+        work = f'{out}/native/{name}'
+        rc, stdout, err = run_native(t, install, job, work, cmd, env)
+        rc0, stdout0, files0, when = orig
+        files = snapshot(work)
+        diff = [f for f in sorted(set(files) | set(files0)) if f not in files or f not in files0 or mask(t, files[f], when) != mask(t, files0[f], when)]
+        if console(t, stdout) != console(t, stdout0):
+            diff.append('console output')
+            for side, text in (('original', stdout0), ('native', stdout)):     # kept for --keep
+                os.makedirs(f'{out}/{side}', exist_ok=True); open(f'{out}/{side}/{name}.out', 'wb').write(text)
+        if rc0 is not None and rc != rc0: diff.append(f'exit code {rc0}/{rc}')
+        for f in [f for f in diff if f in files0]:          # keep the original's version and say where they part
+            os.makedirs(f'{out}/original/{name}', exist_ok=True); open(f'{out}/original/{name}/{f}', 'wb').write(files0[f])
+            x, y = files0[f], files.get(f, b'')
+            at = [i for i in range(min(len(x), len(y))) if x[i] != y[i]]
+            print(f'  {name}/{f}: sizes {len(x)}/{len(y)}, {len(at)} bytes differ' + ''.join(f'; 0x{i:x}: {x[i:i+4].hex()}/{y[i:i+4].hex()}' for i in at[:4]))
+        if diff: count['DIFFERENT'] += 1; print(f'{name} [{args_of(job)}] differs in {", ".join(diff)}: {(err or stdout.decode(errors="replace")).strip()[-200:]}')
+        else:
+            count['same' if set(files) - {f.upper() for f in os.listdir(job)} else 'same, no new file'] += 1
+            cache.put(job, orig)
+    print(dict(count))
+    if os.path.isdir(out + '/prefix'):                  # stop its wineserver, which would hold a caller's pipe open
+        subprocess.run(['wineserver', '-k'], env={'PATH': '/usr/bin:/bin', 'WINEPREFIX': out + '/prefix'}, capture_output=True)
+        shutil.rmtree(out + '/prefix', ignore_errors=True)
+    drop_native_prefix(out, env)
+    if not keep: shutil.rmtree(out, ignore_errors=True)
+    return count['DIFFERENT']
+
+# ---------------------------------------------------------------- command line
+def main():
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    s = a.add_subparsers(dest='cmd', required=True)
+    def add(name, *args):
+        p = s.add_parser(name)
+        for x in args: p.add_argument(x)
+        return p
+    add('inspect', 'file'); add('imports', 'file'); add('extract', 'file', 'outdir'); add('init', 'name', 'install', 'exe')
+    p = add('jobs', 'out', 'src'); p.add_argument('--match', default='*.c'); p.add_argument('--args', default='-c {file}'); p.add_argument('--with', dest='extra', action='append', default=[])
+    for name, more in (('build', ()), ('run', ('jobs',)), ('aot', ('jobs',)), ('verify', ('jobs',))):
+        p = add(name, 'tool', 'install', *more); p.add_argument('--target', default='linux-x64', choices=list(TARGETS))
+        if name == 'aot': p.add_argument('--rounds', type=int, default=4)
+        if name == 'run': p.add_argument('--out', default=None); p.add_argument('--profile')
+        if name == 'verify': p.add_argument('--keep')
+    p = add('merge', 'tool'); p.add_argument('dirs', nargs='+'); add('status', 'tool')
+    o = a.parse_args()
+    if o.cmd == 'inspect':
+        d = open(o.file, 'rb').read(); kind, text = describe(d); print(f'{kind or "unsupported"}: {text} ({len(d)} bytes)')
+    elif o.cmd == 'imports':
+        rows = imports(o.file); missing = [r for r in rows if not (r[2] and r[3])]
+        for dll, n, declared, done in missing: print(f'  {dll} {n}: ' + ', '.join(w for w, ok in (('add its argument bytes to recomp/kernel32.py', declared), ('implement it in native/pass.c', done)) if not ok))
+        print(f'{len(rows)} imports, {len(missing)} to add')
+    elif o.cmd == 'extract':
+        d = open(o.file, 'rb').read(); os.makedirs(o.outdir, exist_ok=True)
+        for n, (x, y) in enumerate(mz_parts(d)):
+            path = f'{o.outdir}/part{n}.exe'; open(path, 'wb').write(d[x:y] if n + 1 < len(mz_parts(d)) else d[x:]); print(path, hex(x), hex(y))
+    elif o.cmd == 'init':
+        d = open(os.path.join(o.install, o.exe), 'rb').read(); kind, text = describe(d)
+        if not kind: die(text)
+        spec = {'name': o.name, 'kind': kind, 'exe': o.exe}
+        if kind == 'pe32': spec.update(keep_case=True, cflags=['-DMASK=0xfffffffu', '-DFASTMEM'], gen_env={'GEN_BLOCKS': '1'})
+        elif b'DOSX16' in d[:4096]: spec['reference_carve'] = [o.exe]
+        open(f'{ROOT}/tools/{o.name}.json', 'w').write(json.dumps(spec, indent=1) + '\n'); print(f'tools/{o.name}.json: {text}')
+    elif o.cmd == 'jobs':
+        found = sorted(p for p in glob.glob(o.src + '/**/*', recursive=True) if os.path.isfile(p) and fnmatch.fnmatch(os.path.basename(p).lower(), o.match.lower()))
+        for n, path in enumerate(found):
+            job = f'{o.out}/{n:04d}'; os.makedirs(job, exist_ok=True); f = os.path.basename(path); shutil.copy(path, job)
+            for h in glob.glob(os.path.dirname(path) + '/*'):
+                if any(fnmatch.fnmatch(os.path.basename(h).lower(), w.lower()) for w in o.extra): shutil.copy(h, job)
+            open(job + '/ARGS', 'w').write(o.args.replace('{file}', f).replace('{stem}', os.path.splitext(f)[0]) + '\n')
+        print(f'{len(found)} jobs in {o.out}')
+    else:
+        t = Tool(o.tool, getattr(o, 'target', 'linux-x64'))
+        if o.cmd == 'build': build(t, o.install)
+        elif o.cmd == 'run': sys.exit(run(t, o.install, o.jobs, o.out or t.work + '/out', o.profile) > 0)
+        elif o.cmd == 'aot': aot(t, o.install, o.jobs, o.rounds)
+        elif o.cmd == 'merge': print(merge(t, o.dirs), 'new')
+        elif o.cmd == 'verify': sys.exit(verify(t, o.install, o.jobs, o.keep) > 0)
+        elif o.cmd == 'status':
+            for f in sorted(glob.glob(t.db + '/*')): print(f'{os.path.basename(f)}: {sum(1 for _ in open(f))} entries')
+if __name__ == '__main__': main()

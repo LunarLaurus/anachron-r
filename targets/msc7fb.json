@@ -1,0 +1,20 @@
+{
+  "name": "msc7fb",
+  "toolset": "toolset",
+  "dos_version": "5.0",
+  "env": {"PATH": "C:\\BIN", "INCLUDE": "C:\\INCLUDE", "LIB": "C:\\LIB"},
+  "cases": [
+    {"name": "compile-hello", "src": "tests/fb-hello",
+     "cmds": ["C:\\BIN\\HDPMI32.EXE", "C:\\BIN\\CL.EXE /c HELLO.C"],
+     "expect": ["HELLO.OBJ"], "twice": true},
+    {"name": "compile-file-test", "src": "tests/fb-file",
+     "cmds": ["C:\\BIN\\HDPMI32.EXE", "C:\\BIN\\CL.EXE /c T.C"],
+     "expect": ["T.OBJ"], "twice": true},
+    {"name": "link-file-test", "src": "@case:compile-file-test",
+     "cmds": ["C:\\BIN\\LINK.EXE T.OBJ,T.EXE,NUL,LLIBCR.LIB /NOD; < NUL > LK.LOG"],
+     "expect": ["T.EXE"]},
+    {"name": "run-file-test", "src": "@case:link-file-test",
+     "cmds": ["T.EXE", "ECHO done > DONE.TXT"],
+     "expect": ["DONE.TXT", "RESULT.TXT"], "timeout": 60}
+  ]
+}

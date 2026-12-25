@@ -1,0 +1,76 @@
+name: Lint and unit tests
+
+# Checks that need no compiler toolset and no download: syntax, shell lint, JSON and the unit tests that run on their own.
+# The build and the differential validation need the original compilers and a patched DOSBox; they are run by the
+# maintainers and are not run here.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lint-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Python syntax
+        run: python -m compileall -q bin recomp scripts tools validate native
+
+      - name: Shell syntax and lint
+        run: |
+          set -eu
+          for f in build.sh build-borland.sh build-msc6.sh recomp/build.sh scripts/*.sh simant-check/verify.sh validate/all.sh; do
+            sh -n "$f"
+          done
+          shellcheck -S error build.sh recomp/build.sh scripts/*.sh
+
+      - name: JSON files parse
+        run: |
+          set -eu
+          for f in targets/*.json tools/*.json; do
+            python -m json.tool "$f" > /dev/null
+          done
+
+      # The one native program that builds from public sources alone: kwajx, from the pinned libmspack submodule. The
+      # command line is the one scripts/fetch_toolset.py uses.
+      - name: kwajx builds from the libmspack submodule
+        run: |
+          set -eu
+          src=third_party/libmspack/libmspack/mspack
+          gcc -O2 -w -I "$src" -o "$RUNNER_TEMP/kwajx" bin/kwajx.c \
+            "$src/system.c" "$src/kwajd.c" "$src/lzssd.c" "$src/mszipd.c"
+          out=$("$RUNNER_TEMP/kwajx" 2>&1 || true)
+          echo "$out"
+          echo "$out" | grep -q '^usage: kwajx'
+
+      - name: Unit tests that need no toolset
+        working-directory: validate
+        run: python -m unittest test_match_cache test_fetch_hx
+
+      # Needs no vendor software, only Python, the public capstone package (docs/coverage.md) and gcc-multilib: one
+      # test builds the memory shim of tools/ram64.c with gcc -m32 and -m64.
+      - name: Check the checking code (masks, cache, job dates, loader, status table)
+        run: |
+          set -eu
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends gcc-multilib
+          python3 -m pip install -q capstone
+          python3 -I tools/test_checks.py
