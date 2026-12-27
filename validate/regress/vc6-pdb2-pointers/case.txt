@@ -1,0 +1,8 @@
+needs: regress
+quirk: Visual C++ 5 and 6 `/Zi`: the `.PDB` (format 2.00) keeps a pointer beside the size of each stream
+family: vc5 vc6
+bits: 32
+host: no
+job: CL /c /Zi main.c helper.c
+steps: CL /c /Zi main.c helper.c ; LINK /DEBUG main helper
+guards: the pointers the format 2.00 PDB keeps beside each stream size, and the time it was made. Only those are masked.

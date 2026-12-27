@@ -1,0 +1,13 @@
+// link case: resource script with a string table and a menu
+#define IDS_HELLO 101
+STRINGTABLE
+BEGIN
+    IDS_HELLO, "hello from resources"
+END
+IDM_MAIN MENU
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "E&xit", 201
+    END
+END

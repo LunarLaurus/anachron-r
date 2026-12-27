@@ -22,7 +22,7 @@ os.makedirs(work + '/install/BIN'); os.makedirs(work + '/jobs/J1')
 open(work + '/install/BIN/SELF.EXE', 'wb').write(header + bytes(32 - len(header)) + data)
 open(work + '/jobs/J1/ARGS', 'w').write('x\n')
 spec = work + '/self.json'; open(spec, 'w').write(json.dumps({'name': 'selftest', 'kind': 'dos16', 'exe': 'BIN/SELF.EXE'}))
-env = dict(os.environ, RECOMP_WORK=work + '/work')
+env = dict(os.environ, RECOMP_WORK=work + '/work', RECORD_STORE=work + '/store', TZ='UTC0')   # or a second run finds its code recorded
 # The answers tools/dosprobe/probe.asm writes to PROBE.BIN, one word each, in the order of its numbered sections. They
 # were recorded under DOSBox; with DOSBOX set the run below is compared with it live as well.
 PROBE_WORDS = (
@@ -44,7 +44,14 @@ PROBE_WORDS = (
      0x0004,            # 8. opens end with error 4: too many open files
      0x000f,            # 8. fifteen opens succeeded (20 handles less the five at startup)
      0x0000,            # 9. raising the handle table to 40 succeeds
-     0x0000])           # 9. and an open succeeds again
+     0x0000,            # 9. and an open succeeds again
+     0x0001,            # 10. country 1
+     0x0000, 0x0024, 0x0000, 0x2c00, 0x2e00, 0x2d00, 0x3a00, 0x0000, 0x0002, 0x1560, 0xf000, 0x002c,   # 10. 24 bytes of it
+     0xcccc, 0xcccc, 0xcccc, 0xcccc, 0xcccc,       # 10. and nothing more
+     0x0194, 0x0188,    # 11. the PSP and environment segments, with PATH and INCLUDE set as the host sets them
+     0xa354, 0x1867,     # 12. ARGS is dated 1992-03-07 20:26:40 (INPUT_CLOCK), as DOS packs it
+    0x0000,             # 13. LONGNAMEXX.TEXT opens as LONGNAME.TEX
+    0xa354, 0x1867])    # 14. find first on ARGS: the same time as section 12
 def tool(*a):
     r = subprocess.run([sys.executable, ROOT + '/tools/recompile.py', *a], env=env, capture_output=True, text=True)
     print(r.stdout.strip())

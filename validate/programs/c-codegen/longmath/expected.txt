@@ -1,0 +1,13 @@
+mul 97406784
+div 156 rem 372
+gcd 21000
+fact 12 479001600
+fib 40 102334155
+fib 30 832040
+u wraps 0
+u hex FFFFFFFF
+u shift 80000000 8
+lcg 63513195
+cross 16-bit ok
+unsigned compare ok
+hex deadbeef

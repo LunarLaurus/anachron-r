@@ -1,0 +1,5 @@
+cdecl 123
+pascal 42
+through pointer 5
+wide 60
+first_of 44

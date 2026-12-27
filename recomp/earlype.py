@@ -36,7 +36,7 @@ def _load_standard(d, h):
     for i in range(nsec):
         vsize, rva, rsize, off = struct.unpack_from('<4I', d, so + 40 * i + 8)
         flags = struct.unpack_from('<I', d, so + 40 * i + 36)[0]
-        secs.append((rva, vsize, off, rsize, flags))
+        secs.append((rva, vsize or rsize, off, rsize, flags))     # Borland 4.0's linker leaves the size in memory 0
     img = bytearray(size)
     for rva, vsize, off, rsize, _ in secs:
         n = min(rsize, vsize or rsize, size - rva)

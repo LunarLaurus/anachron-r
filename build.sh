@@ -34,6 +34,11 @@ python3 native/gen_tables.py "$TOOLSET" $B/tables.c
 objs=""
 QEXTRA=; if python3 -I -c "import sys; sys.path.insert(0, 'recomp'); from earlype import is_standard; sys.exit(0 if is_standard('$TOOLSET/BIN/Q23.EXE') else 1)" 2>/dev/null; then QEXTRA=Q23; fi
 for n in CL C13216 C1XX3216 C23216 C33216 $QEXTRA; do
+  # VC 1.5's front ends run where the original has them (native/passlayout.h); the C 7.0 layout ignores this
+  case $n in C13216|C1XX3216) export GEN_BASE=5e000 ;; *) unset GEN_BASE ;; esac
+  # lifted C is for one address: lift again if a kept file was made for another
+  [ "$(cat $B/gen/$n.base 2>/dev/null)" = "${GEN_BASE:-}" ] || rm -f $B/gen/$n.c $B/$n.o
+  echo "${GEN_BASE:-}" > $B/gen/$n.base
   [ -f $B/gen/$n.c ] || python3 recomp/gen32.py $TOOLSET/BIN/$n.EXE $B/gen/$n.c >/dev/null
   [ -f $PROFILES/$n.addr ] || : > $B/gen/$n.empty
   P=$PROFILES/$n.addr; [ -f $P ] || P=$B/gen/$n.empty

@@ -1,0 +1,1 @@
+{"name": "ms-vc-midl-5.0-sp3-r", "kind": "pe32", "exe": "BIN/MIDL.EXE", "keep_case": true, "volatile": ["midl-date"], "modules": [["BIN/MIDL.EXE", "1000000"]], "cflags": ["-DMASK=0xfffffffu", "-DFASTMEM", "-DWORD_SORT"], "gen_env": {"GEN_BLOCKS": "1", "GEN_POINTERS": "1"}}

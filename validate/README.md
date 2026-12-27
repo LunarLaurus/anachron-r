@@ -23,6 +23,11 @@ that came with 2.17; the download also writes the 2.18 notice beside the executa
 | samples | Microsoft's C samples from the install disks |
 | mfc     | Microsoft's C++ Foundation Class sources and samples (the C++ pass) |
 
+**MFC needs `windows.h`.** The C/C++ 7.0 disks have none, and without it the mfc suite only compares error messages.
+Any 16-bit `windows.h` serves, since both sides read the same one: the checked set is Borland C++ 3.1's `WINDOWS.H`,
+`COMMDLG.H`, `PRINT.H`, `SHELLAPI.H`, `TOOLHELP.H`, `WINDOWSX.H`, `OLE.H`, `PENWIN.H`, `PENWOEM.H`, `MMSYSTEM.H` and
+`DLGS.H`, copied into `TOOLSET/INCLUDE`. Some sources want `SYS\TYPES.H`: it belongs in `INCLUDE/SYS`. The disks' `AFX.IN$` and `AFXWIN.IN$` must unpack as `.INL` (some unpackers guess `.INI`).
+
 Reference results are cached in validate/work/refcache; reports are validate/work/report*.json.
 Status `same-no-obj` means both refused the input the same way. `no-reference` means the original did not
 finish, so nothing was compared.

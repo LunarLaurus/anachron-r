@@ -18,7 +18,32 @@ typedef struct {
 static inline int parity8(unsigned v){v&=0xff;v^=v>>4;v^=v>>2;v^=v>>1;return v&1;}
 enum{CF=1,PF=4,AF=16,ZF=64,SF=128,IF=512,DF=1024,OF=2048};
 #define F(x) ((c->flags&(x))!=0)
-static inline uint32_t lin(uint16_t s,uint16_t o){return (((uint32_t)s<<4)+o)&0xfffff;}
+#ifdef RT_PM
+#include <stdio.h>
+#include <stdlib.h>
+#include "pm_memtop.h"
+/* a DPMI client's code: the base comes from the descriptor in the host's table (native/dpmi16.h). CPU.mem is all memory */
+static inline const uint8_t *pm_desc(const CPU*c,uint16_t s){return c->mem+0x120000u+(s&~7u);}
+static void pm_outside(uint16_t s,uint16_t o){fprintf(stderr,"unhandled DPMI: offset %04x outside the segment of selector %04x\n",o,s);exit(1);}
+/* whether the descriptor's limit allows the offset, as the host's desc_room (native/dpmi16.h) */
+static inline int pm_within(const uint8_t*d,uint16_t o){
+  uint32_t lim=(uint32_t)d[0]|(uint32_t)d[1]<<8|(uint32_t)(d[6]&15)<<16;
+  if(d[6]&0x80)lim=lim<<12|0xfff;
+  return (d[5]&0x0c)==0x04?o>lim:o<=lim;}  /* expand-down data lies above its limit */
+/* the address alone, for looking at the code bytes: cs:ip may be somewhere no lifted code is, such as a host stub */
+static inline uint32_t lin_at(const CPU*c_,uint16_t s,uint16_t o){const uint8_t*d=pm_desc(c_,s);
+  uint32_t a=((uint32_t)d[2]|(uint32_t)d[3]<<8|(uint32_t)d[4]<<16|(uint32_t)d[7]<<24)+o;
+  return a<PM_MEMTOP?a:PM_MEMTOP;}  /* a hand-written LDT cannot point outside mem: everything higher lands on the padding */
+static inline uint32_t lin(const CPU*c_,uint16_t s,uint16_t o){   /* the address of an access: the limit is checked */
+  if(!pm_within(pm_desc(c_,s),o))pm_outside(s,o);
+  return lin_at(c_,s,o);}
+static inline int pm_present(const CPU*c,uint16_t s){return (s&4)&&(pm_desc(c,s)[5]&0x98)==0x98;}
+#define lin(s,o) lin(c,s,o)
+#define lin_at(s,o) lin_at(c,s,o)
+#else
+static inline uint32_t lin(uint16_t s,uint16_t o){return ((uint32_t)s<<4)+o;}  /* up to 10FFEFh: A20 on, no wrap, as the interpreter */
+#define lin_at(s,o) lin(s,o)
+#endif
 static inline uint8_t rd8(CPU*c,uint16_t s,uint16_t o){c->touched=1;return c->mem[lin(s,o)];}
 static inline uint16_t rd16(CPU*c,uint16_t s,uint16_t o){return rd8(c,s,o)|rd8(c,s,(uint16_t)(o+1))<<8;}
 static inline void wr8(CPU*c,uint16_t s,uint16_t o,uint8_t v){c->touched=1;c->mem[lin(s,o)]=v;}

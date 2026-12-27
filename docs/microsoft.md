@@ -34,10 +34,19 @@ python3 with capstone, and pip, which fetches the Unicorn emulator for the targe
 16-bit pass `/Od` builds use, is compiled from C recorded under DOSBox (`scripts/record-q23.sh`, kept in `.deps/q23.c`).
 Without it Q23 is interpreted, with the same output.
 
-**Checked:** `validate/validate.py` runs 1877 cases against the original under the 32-bit DOSBox, with 0 differences
-(linux-x64). The 201 MFC cases compare only diagnostics, because `windows.h` is not in the download. The C++ front end's
-heap base is calibrated against the original rather than derived, so a very large program could still order debug
-records differently.
+**Checked:** `validate/validate.py` against the original under the 32-bit DOSBox (linux-x64): the MFC suite's
+402 cases with a `windows.h` in the toolset ([validate/README.md](../validate/README.md)): 298 give the same object, 104
+the same error, 0 differ. Of the 104, 93 are Windows programs under `/D_DOS`, 6 miss the `min` macro of Microsoft's
+header, 4 need `_DEBUG` and 1 has an illegal initialiser. Without `windows.h`, which the disks do not have, the MFC cases
+compare only diagnostics. The other suites were last run before this (1877 cases with those MFC reports, 0 differences).
+
+**The C++ heap base is calibrated, not derived.** Debug record order follows where the C++ front end's heap lies, and
+`native/pass.c` starts it 0x2000 higher than the host's other passes. The 125 MFC Windows `/Zi` cases used here
+could not have been used to choose it, as they did not compile without `windows.h`. All of them match; without the offset 95 of them differ, and at 64 KB higher all 125 do.
+Over six sensitive cases, offsets from 0x1000 to 0x2100 match and 0, 0x3000 and above do not. The original's objects for
+four sensitive cases stayed the same with 8, 32 or 63 MB of DOS memory, longer environments and an earlier program under
+the DPMI host, so nothing tried there gives a rule to derive the figure from. A program much larger than these could
+still order debug records differently.
 
 **Making it faster.** Code the static lifter missed runs on Unicorn. Record it and rebuild:
 
@@ -49,8 +58,10 @@ records differently.
 The same `build.sh` with `TOOLSET` pointing at a VC 1.5 install. `build.sh` sees that its passes are standard PE files
 and uses `profiles/vc15` instead of the C 7.0 profiles.
 
-**Checked:** 823 cases, identical apart from the `/Zi` time signature and out-of-range constant conversions such as
-`(char)1e10` ([coverage.md](coverage.md) has the detail).
+**Checked:** 833 cases and two sets of random programs, identical apart from the `/Zi` time signature
+([coverage.md](coverage.md) has the detail). A floating constant that does not fit its integer type, such as
+`(char)1e10`, puts leftover addresses into the object. The front ends are loaded where the original's DOS extender has
+them, so these match too ([quirks.md](quirks.md)).
 ### 6.0 linker and resource tools
 
 | Program | Made from | `BIN` must hold | Covers |
@@ -65,6 +76,11 @@ On the 6.0 RTM disc the linker's three extra files are `OS/SYSTEM/IMAGEHLP.DLL`,
 The 5.0 SP3 and service-pack programs are named the same way. `ms-vc-link-5.0-sp3-r` needs `LINK.EXE`, `CVPACK.EXE`,
 `MSPDB50.DLL`, `MSDIS100.DLL`, `MSVCRT.DLL`, `MSVCP50.DLL` and `IMAGEHLP.DLL` in `BIN`. See
 [coverage.md](coverage.md) for what was checked, incremental linking included.
+
+`ms-vc-midl-5.0-sp3-r` (MIDL 3.01.75) needs only `MIDL.EXE` in `BIN`. Run it with `/no_cpp`: it does not start `CL`, so
+`.idl` files must do without `#include` and `#define` and cannot import the system `.idl` files that use them. `library`
+blocks and type libraries are left out, since they read `oaidl.idl` and the system OLE DLLs. Jobs:
+`tools/jobs/midl_jobs.py OUT SEED COUNT`.
 
 Build each with `tools/recompile.py build <name> /path/to/vc6`. `rc` reads headers from the `INCLUDE` folder of the
 toolset. `docs/coverage.md` says what was compared and what does not work.
@@ -83,8 +99,17 @@ DOSBox built with the `dosbox-genc` patch runs them and writes C for every instr
     build/msc6-linux-x64/msc6-r /c /Ox FILE.C              # a DOS command line: at most 125 characters
 
 **Checked:** 14 corpus objects (`/Od`, `/Ox`) identical on Linux and Windows, x64 and x86. 240 seeded random programs over
-10 option sets (linux-x64) give the same object, output and exit status, or the same failure. `/c` only; LINK, CodeView
-and C++ are not covered.
+10 option sets (linux-x64) give the same object, output and exit status, or the same failure.
+
+**Compile and link** (linux-x64): `msc6-r` without `/c` runs LINK, which needs `BIN/LINK.EXE` 5.10 in the toolset and
+the libraries in `LIB`. CL asks for `SLIBCE.LIB`, `MLIBCE.LIB` or `LLIBCE.LIB`; the install used had only the
+`?LIBC7.LIB` files, so they were copied to those names. `recomp/msc6_link.py` compares every file the build leaves
+(objects, program, map), the console output and the exit code. On 48 cases from seed 5, 35 give a program and 13 the
+same error: 3 deliberate syntax errors, 3 missing sources and 7 where the original compiler itself refuses a random
+module (6 of them with C1001, internal compiler error). LINK is not lifted here, so it is interpreted. C++ is not
+covered.
+
+    DOSBOX=<x87 build> python3 recomp/msc6_link.py --count 48 --seed 5
 
 **Behaviour to know:**
 - 6.00 sizes its optimiser pools from free DOS memory, so its code depends on the memory layout. The host reproduces
@@ -93,6 +118,10 @@ and C++ are not covered.
 - `DOS16_INTERP=C1,C2` interprets those passes, to find a lifting fault.
 
 ### 1.5 linker and librarian
+
+RC 3.11 (`ms-vc-rc-1.5-r`) compiles resource scripts and binds them into 16-bit Windows programs.
+`tools/jobs/rcbind_jobs.py` makes binding jobs (icons, cursors, bitmaps and the other resource kinds, into programs
+linked by LINK 5.30 and 5.60); its usage line says what it needs.
 
 `ms-vc-link-1.5-r`, `ms-vc-lib-1.5-r` and `ms-vc-implib-1.5-r` are built from `BIN/LINK.EXE` (with `CVPACK.EXE`),
 `BIN/LIB.EXE` and `BIN/IMPLIB.EXE` using `tools/recompile.py build <name> <toolset>`. The linker reads libraries from
@@ -194,3 +223,23 @@ Reddington's x86 gate runs the profile `msc-7.0` as `msc7-r`, named by `ANACHRON
 - A generated program still reads the original compiler's image at run time for its data, and Unicorn for what was not
   lifted.
 - Matching compares single functions, not link order or whole segments.
+
+## Visual C++ 8.0 (2005)
+
+`ms-vc-8.0-r` (CL 14.00.50727.42) and `ms-vc-link-8.0-r` (LINK 8.00.50727.42), from the Visual C++ 2005 Express image.
+
+- **Install tree:** `BIN` (the programs, their DLLs, `msvcr80`, `msvcp80` and the message DLLs in `BIN/1033`), `INCLUDE`
+  and `LIB`. [vc8-spike.md](vc8-spike.md) lists the modules.
+- **Build:** `tools/recompile.py build ms-vc-8.0-r /path/to/tree`. The C compiler needs about 5 GB of memory for the
+  largest modules (`C1XX`, `C2`).
+- **Checked:** `/c`, `/Z7`, `/Zi` and `/ZI`, and links without `/DEBUG` (`/LTCG`, `/lib`, `/DLL`, `/MANIFEST`, `/RELEASE`, a `.res`
+  file through `cvtres`). Jobs: `tools/jobs/vc_jobs.py`, `program_jobs.py OUT vc8`, `vc_link_jobs.py`.
+- **The PDB server:** `MSPDB80` hands `.PDB` work to `mspdbsrv.exe`. The host loads `mspdbcore.dll`, the server's own
+  engine, in its place. The original under Wine needs the server started first and RPC authentication off
+  (`reference_server` and `reference_patch` in the spec).
+- **`link /DEBUG`:** programs and `.PDB` files match, apart from fields nothing sets (mask `pdb-unset`). The original runs
+  without address randomisation (`reference_no_aslr`). An incremental `.ILK` holds LINK's heap pointers, so it is not
+  byte-identical: `python3 -I tools/checks/linkdiff.py` on the files `verify --keep` leaves sorts them out. Jobs:
+  `vc_link_jobs.py OUT SEED COUNT CL TOOLSET debug`.
+- **Not checked:** `/clr`, `/analyze`, PGO, `/openmp`, MFC and ATL, Windows builds of the recompiled tools.
+

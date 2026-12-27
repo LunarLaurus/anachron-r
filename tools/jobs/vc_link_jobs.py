@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """Link jobs for the 32-bit Microsoft linkers: seeded C files compiled with a recompiled cl, linked with varied options.
-usage: vc_link_jobs.py OUT SEED COUNT CL TOOLSET    (CL: a built ms-vc-*-r; TOOLSET: the folder with its BIN and INCLUDE)"""
-import os, random, subprocess, sys
+usage: vc_link_jobs.py OUT SEED COUNT CL TOOLSET [debug]    (CL: a built ms-vc-*-r; TOOLSET: the folder with its BIN and INCLUDE)
+For Visual C++ 8.0 no link writes a .PDB (that needs a second program, docs/vc8-spike.md): those kinds use /LTCG, /MD,
+a .res file and more options instead. With "debug" the objects are made with /Zi or /Z7 and every link that is not
+/lib gets /DEBUG, the second ten of each twenty with /INCREMENTAL:NO as well."""
+import os, random, shutil, subprocess, sys
 out, seed, n = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 R, TOOLSET = os.path.abspath(sys.argv[4]), os.path.abspath(sys.argv[5])
 env = dict(os.environ, TOOLSET=TOOLSET)
 rng = random.Random(seed)
+vc8 = '8.0' in os.path.basename(R)
+debug = sys.argv[6:] == ['debug']
 def cl(d, *a):
     r = subprocess.run([R, ' '.join(['/nologo', '/c', *a])], cwd=d, env=env, capture_output=True, text=True)
     if r.returncode: sys.exit(r.stdout + r.stderr)
@@ -20,6 +25,9 @@ for i in range(n):
     open(f'{d}/main.c', 'w').write(main)
     opt = rng.choice(['/Od', '/O1', '/O2', '/Ox']); extra = ['/Z7'] if kind in (3, 4) else []
     if kind in (5,): extra.append('/Gy')
+    if vc8:
+        extra = {3: ['/GL'], 4: ['/MD']}.get(kind, ['/Z7'] if kind == 1 else extra)
+    if debug: extra = ['/Zi'] if kind in (1, 3, 8) else ['/Z7']
     for m in names + ['main']: cl(d, opt, *extra, f'{m}.c')
     for f in os.listdir(d):
         if f.endswith('.c'): os.remove(f'{d}/{f}')
@@ -29,5 +37,13 @@ for i in range(n):
             5: f'{objs} /OUT:t.exe /OPT:REF /VERBOSE:LIB /INCREMENTAL:NO /FIXED:NO', 6: f'/lib {objs} /OUT:t.lib',
             7: '/DLL /OUT:t.dll ' + objs.replace('main.obj ', '') + ' ' + ' '.join(f'/EXPORT:{m}_f0' for m in names),
             8: f'@link.rsp', 9: f'main.obj /OUT:t.exe'}[kind]
+    if vc8 and not debug and kind == 3: args = f'{objs} /OUT:t.exe /LTCG /MAP'
+    if vc8 and not debug and kind == 4: args = f'{objs} /OUT:t.exe /MANIFEST /MAP /MAPINFO:EXPORTS /RELEASE'
+    if vc8 and kind == 9:
+        shutil.copy(f'{TOOLSET}/LIB/libsmanifest.res', d)
+        args = f'{objs} libsmanifest.res /OUT:t.exe /MERGE:.CRT=.rdata'
+    if debug and vc8: args = args.replace('/DEBUGTYPE:BOTH', '/DEBUGTYPE:CV')     # 8.00 has no COFF symbols to write
+    if debug and kind != 6:
+        args = ('@link.rsp' if kind == 8 else args) + ' /DEBUG' + (' /INCREMENTAL:NO' if i // 10 % 2 else '')
     if kind == 8: open(f'{d}/link.rsp', 'w').write(f'{objs}\n/OUT:t.exe\n/MERGE:.rdata=.text /ALIGN:4096 /BASE:0x10000000 /STACK:0x20000\n')
     open(f'{d}/ARGS', 'w').write('/nologo ' + args if kind != 6 else args + ' /nologo')

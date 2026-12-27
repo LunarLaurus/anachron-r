@@ -1,0 +1,7 @@
+needs: regress
+quirk: Objects made with a precompiled header repeat its random signature
+family: vc71
+bits: 32
+host: no
+steps: CL /c /Yc"pch.h" /Fp"app.pch" pch.c ; CL /c /Yu"pch.h" /Fp"app.pch" main.c ; LINK main pch
+guards: the signature of a precompiled header, copied into each object made with it, and the byte after the object name.

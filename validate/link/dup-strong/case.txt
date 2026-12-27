@@ -1,0 +1,7 @@
+needs: link
+bits: 16 32
+host: error
+sources: a.c b.c
+steps: CL a.c b.c, then LINK a b: must fail with a multiply defined symbol
+note: two initialised definitions of one global. The linker must refuse it, and the recompiled linker must refuse it
+      with the same message number. Error case: compared, not run.

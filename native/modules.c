@@ -4,29 +4,36 @@
 #include "modtab.h"
 #include "fault.h"
 #include <errno.h>
+#include "md5.h"
 #define MAXMOD 16
 #define MAXSTUB 512
 #define TRAMP (STUB + 4 * MAXSTUB)      /* a DllMain returns here */
 #define SEH_TRAMP (TRAMP + 4)           /* an exception handler returns here while searching */
 #define UNWIND_TRAMP (TRAMP + 8)        /* and here while unwinding */
+#define DETACH_TRAMP (TRAMP + 12)       /* a DllMain returns here as the process ends */
 #define CMDW 0x1f8000u                  /* the command line in UTF-16 */
 #define K32 0x7ff00000u                 /* handle of the DLLs the host itself stands in for */
 
 static struct { uint32_t base, size, entry, rsrc, tls, expdir, expsize; int dll, started; } md[MAXMOD];
 static char stubs[MAXSTUB][48]; static int nstubs;
-static struct { uint32_t ret, val; } pend[64]; static int npend;
+static struct { uint32_t ret, val; int module; } pend[64]; static int npend;
+static int attached[MAXMOD], nattached;         /* DLLs whose DllMain has returned from attaching, in that order */
 
 static int me;                          /* the program this process runs; its DLLs are every module that is not an .EXE */
-static int is_program(int i) { const char *e = strrchr(modules[i].file, '.'); return e && !strcmp(e, ".EXE"); }
+static int is_program(int i) { const char *e = strrchr(modules[i].file, '.'); return e && !strcasecmp(e, ".EXE"); }
 static uint32_t m16(uint32_t a) { return r32(a) & 0xffff; }
 static const char *base_name(const char *p) {
     const char *s = p;
     for (; *p; p++) if (*p == '\\' || *p == '/') s = p + 1;
     return s;
 }
-/* "C:\BIN\c1xx.dll", "c1xx" and "C1XX.DLL" all name BIN/C1XX.DLL */
+/* "C:\BIN\c1xx.dll", "c1xx" and "C1XX.DLL" all name BIN/C1XX.DLL. Visual C++ 8.0's MSPDB80.DLL only passes its calls on
+ * to a second program (MSPDBSRV.EXE, over RPC), which the host does not have. MSPDBCORE.DLL, the engine that program is
+ * built on, has every function MSPDB80 exports, so a build that holds it gives it to those who ask for MSPDB80. */
 static int find_module(const char *want) {
     int i; const char *w = base_name(want);
+    if (!strncasecmp(w, "mspdb80", 7) && (!w[7] || w[7] == '.'))
+        for (i = 0; i < nmodules; i++) if (md[i].size && !strncasecmp(base_name(modules[i].file), "mspdbcore.", 10)) return i;
     for (i = 0; i < nmodules; i++) {
         const char *f = base_name(modules[i].file); size_t n = 0;
         if (!md[i].size) continue;                 /* another program of this build: not loaded */
@@ -35,19 +42,21 @@ static int find_module(const char *want) {
     }
     return -1;
 }
-static int find_name(int i, const char *program) {          /* is BIN/C2.EXE the program "C2"? */
+static int find_name(int i, const char *program) {          /* is BIN/C2.EXE the program "C2"? File names are not case-sensitive */
     const char *f = base_name(modules[i].file); size_t n = strlen(program);
-    return !strncmp(f, program, n) && f[n] == '.';
+    return !strncasecmp(f, program, n) && f[n] == '.';
 }
 static int module_at(uint32_t a) {
     int i;
     for (i = 0; i < nmodules; i++) if (a - md[i].base < md[i].size) return i;
     return -1;
 }
+/* resource-only DLLs that the program loads by name at run time (1033\clui.dll): md[nmodules ..] */
+static int ndyn; static char dyn_path[MAXMOD][700];
 static int module_of_handle(uint32_t h) {
     int i;
     if (!h) return me;
-    for (i = 0; i < nmodules; i++) if (md[i].base == h) return i;
+    for (i = 0; i < nmodules + ndyn; i++) if (md[i].base == h) return i;
     return -1;
 }
 
@@ -139,9 +148,17 @@ static void bind_module(int i) {
 static void start_dll(int i, uint32_t ret, uint32_t val) {
     md[i].started = 1;
     if (npend == 64) die("DLL loading nested too deeply");
-    pend[npend].ret = ret; pend[npend].val = val; npend++;
+    pend[npend].ret = ret; pend[npend].val = val; pend[npend].module = i; npend++;
     push32(&cpu, 0); push32(&cpu, 1); push32(&cpu, md[i].base); push32(&cpu, TRAMP);
     cpu.eip = md[i].entry;
+}
+/* calls DllMain(base, DLL_PROCESS_DETACH, not null: the process ends) of the next DLL, or says that none is left */
+static int next_detach(void) {
+    int i;
+    if (!nattached) return 0;
+    i = attached[--nattached];
+    push32(&cpu, 1); push32(&cpu, 0); push32(&cpu, md[i].base); push32(&cpu, DETACH_TRAMP);
+    cpu.eip = md[i].entry; return 1;
 }
 /* marks the modules that i imports, and those they import in turn */
 static void mark_imports(int i, int *need) {
@@ -200,12 +217,27 @@ static void span_cut(uint32_t lo, uint32_t hi) {                 /* takes a rang
         else span_drop(k--);
     }
 }
+/* WINE_TOP: where the original's MEM_TOP_DOWN reservations went under Wine. One of 64 KB or less takes the last 64 KB below
+ * 2 GB; the rest come down from 0x3fe00000. Visual C++ 8.0 LINK maps its temporary files at those places and the .ilk
+ * records them (docs/quirks.md). Only a build with the whole 2 GB has room for it. */
+#if defined(WINE_TOP) && MASK >= 0x7fffffffu
+#define WINE_TOP_LAST 0x7fff0000u
+#define WINE_TOP_REST 0x3fe00000u
+#endif
 static uint32_t take(uint32_t len, uint32_t align) {             /* zeroed; 0 when the address space is full */
     int i;
     if (!spans) {                                               /* the free space, around any module loaded inside it */
         int m;
         span_insert(0, HEAP, SPACE_END - HEAP);
+#ifdef WINE_TOP_LAST
+        span_insert(nspans, WINE_TOP_LAST, 0x10000u);
+#endif
         for (m = 0; m < nmodules; m++) if (md[m].size) span_cut(md[m].base, (md[m].base + md[m].size + 0xffffu) & ~0xffffu);
+#ifdef WINE_HIGH_TAKEN
+        /* ILINK32 5.02 walks VirtualQuery and maps its state files in the middle of the widest gap, and writes those
+         * addresses into them: under Wine nothing from this address up is free. */
+        span_cut(WINE_HIGH_TAKEN, SPACE_END);
+#endif
 #ifdef ILK_WINDOW
         span_cut(WINDOW & MASK, (WINDOW & MASK) + WINDOW_BACKED);
 #endif
@@ -271,9 +303,16 @@ static int take_at(uint32_t at, uint32_t len) {
 static uint32_t take_top(uint32_t len) {
     int i;
     if (!spans) take(0x1000, 0x1000);
+#ifdef WINE_TOP_LAST
+    if (len <= 0x10000u && take_at(WINE_TOP_LAST, len)) return WINE_TOP_LAST;
+#endif
     for (i = nspans - 1; i >= 0; i--) {
         uint32_t lo = spans[i].at, end = lo + spans[i].len, at;
-        if (spans[i].len < len) continue;
+#ifdef WINE_TOP_LAST
+        if (lo >= WINE_TOP_REST) continue;
+        if (end > WINE_TOP_REST) end = WINE_TOP_REST;
+#endif
+        if (end - lo < len) continue;
         at = (end - len) & ~0xffffu;
         if (at >= lo && take_at(at, len)) return at;
     }
@@ -281,6 +320,7 @@ static uint32_t take_top(uint32_t len) {
 }
 static uint32_t virtual_alloc(uint32_t want, uint32_t size, uint32_t how) {
     uint32_t len = (size + 0xfffu) & ~0xfffu, at; int k;
+    if (size > 0xfffff000u) return fail(8, 0);                /* it would round up to nothing */
     if (want && !(how & 0x2000u)) return want;                /* committing part of a reservation, zeroed already */
     for (k = 0; k < 256 && regions[k].len; k++) ;
     if (k == 256) die("too many VirtualAlloc regions");
@@ -299,6 +339,7 @@ static uint32_t virtual_free(uint32_t at, uint32_t size, uint32_t how) {
 /* File mappings (the Processor Pack's code generator and the front ends use them): a view is a copy of the file in
  * guest memory, written back when it is unmapped. Handles are MAPH + slot, apart from the file handles. */
 #define MAPH 0x00600000u
+#define HASHH 0x00640000u
 static struct { int used, fd; uint32_t size; } maps[64];
 static struct { uint32_t at, cap, len, off; int map, write, fd, chosen; } views[128];
 
@@ -348,14 +389,22 @@ static uint32_t map_view(const uint32_t *a) {                   /* (mapping, acc
     views[v].fd = maps[k].fd < 0 ? -1 : dup(maps[k].fd);       /* a view outlives its mapping's handle */
     views[v].map = (int)k + 1; views[v].len = len; views[v].off = off; views[v].write = (a[1] & 2) != 0;
     memset(AT(views[v].at), 0, views[v].cap);
-    if (maps[k].fd >= 0 && (lseek(maps[k].fd, off, SEEK_SET) < 0 || read(maps[k].fd, AT(views[v].at), len) < 0)) return fail(5, 0);
+    if (maps[k].fd >= 0) {                              /* the descriptors share the file position, which a mapping leaves alone */
+        long was = lseek(maps[k].fd, 0, SEEK_CUR);
+        if (lseek(maps[k].fd, off, SEEK_SET) < 0 || read(maps[k].fd, AT(views[v].at), len) < 0) return fail(5, 0);
+        lseek(maps[k].fd, was, SEEK_SET);
+    }
     return views[v].at;
 }
 static uint32_t unmap_view(uint32_t at) {
     int v;
     for (v = 0; v < 128; v++) if (views[v].map && views[v].at == at) {
         int fd = views[v].fd;
-        if (fd >= 0 && views[v].write && (lseek(fd, views[v].off, SEEK_SET) < 0 || write(fd, AT(at), views[v].len) < 0)) return fail(5, 0);
+        if (fd >= 0 && views[v].write) {
+            long was = lseek(fd, 0, SEEK_CUR);
+            if (lseek(fd, views[v].off, SEEK_SET) < 0 || write(fd, AT(at), views[v].len) < 0) return fail(5, 0);
+            lseek(fd, was, SEEK_SET);
+        }
         if (fd >= 0) close(fd);
         views[v].map = 0;
         if (views[v].chosen) { give(at, views[v].cap); views[v].cap = 0; views[v].chosen = 0; }   /* LINK maps a grown .ilk at the same place */
@@ -409,6 +458,7 @@ static uint32_t copy_file(const char *from, const char *to, uint32_t keep) {
     host_path(from, src, sizeof src); host_path(to, dst, sizeof dst);
     if (keep && (out = fopen(dst, "rb"))) { fclose(out); return fail(80, 0); }
     if (!(in = fopen(src, "rb"))) return fail(2, 0);
+    if (host_same_file(src, dst)) { fclose(in); return fail(32, 0); }     /* opening it to write would empty it */
     if (!(out = fopen(dst, "wb"))) { fclose(in); return fail(5, 0); }
     while ((n = fread(buf, 1, sizeof buf, in))) if (fwrite(buf, 1, n, out) != n) ok = 0;
     if (ferror(in)) ok = 0;
@@ -432,7 +482,12 @@ static uint32_t search_path(const uint32_t *a) {              /* (path, name, ex
     char name[600], host[600]; const char *base = str(a[1]); FILE *f; size_t n;
     snprintf(name, sizeof name, "%s%s", base, a[2] && !strchr(base, '.') ? str(a[2]) : "");
     host_path(name, host, sizeof host);
-    if (!(f = fopen(host, "rb"))) return fail(2, 0);
+    f = fopen(host, "rb");
+    if (!f && !a[0] && !strpbrk(name, "\\/:") && getenv("TOOL_SYSTEM_DLLS")) {        /* then the system folder, as Windows does */
+        char bare[600]; snprintf(bare, sizeof bare, "%s", name); snprintf(name, sizeof name, "C:\\WINDOWS\\SYSTEM32\\%.500s", bare);
+        host_path(name, host, sizeof host); f = fopen(host, "rb");
+    }
+    if (!f) return fail(2, 0);
     fclose(f); n = strlen(name);
     if (n + 1 > a[3]) return (uint32_t)n + 1;
     memcpy(str(a[4]), name, n + 1);
@@ -551,6 +606,25 @@ static uint32_t wide_out(const char *s, uint32_t out, uint32_t cap) {   /* what 
     for (k = 0; k <= n; k++) w16(out + 2 * k, (uint8_t)s[k]);
     return n;
 }
+typedef struct { int used; Md5 md5; } Hash;
+static Hash *hashes; static uint32_t nhashes;    /* CryptCreateHash: MD5 only. CL never destroys one, so the table grows */
+#ifdef WORD_SORT
+/* CompareStringA without NORM_IGNORECASE, for letters, digits and the underscore: symbols come before digits and digits
+ * before letters, letters by the alphabet whatever their case. Only strings equal that far are told apart by case, lower
+ * case first. 1 less, 2 equal, 3 greater. */
+static uint32_t word_sort(const uint8_t *x, int nx, const uint8_t *y, int ny) {
+    int j, u, v;
+    for (j = 0; j < nx && j < ny; j++) {
+        u = isalpha(x[j]) ? 512 + tolower(x[j]) : isdigit(x[j]) ? 256 + x[j] : x[j];
+        v = isalpha(y[j]) ? 512 + tolower(y[j]) : isdigit(y[j]) ? 256 + y[j] : y[j];
+        if (u != v) return u < v ? 1 : 3;
+    }
+    if (nx != ny) return nx < ny ? 1 : 3;
+    for (j = 0; j < nx; j++) if (x[j] != y[j]) return islower(x[j]) ? 1 : 3;
+    return 2;
+}
+#endif
+
 static int runtime_api(const char *name, const uint32_t *a, uint32_t *eax) {
     int j, n;
 #define IS(s) (!strncmp(name, "_" s "@", sizeof s + 1))
@@ -566,9 +640,47 @@ static int runtime_api(const char *name, const uint32_t *a, uint32_t *eax) {
             return 1;
         }
     }
-    if (IS("GetFileAttributesExA")) {                           /* (name, level, attributes, three times, size) */
+    if (IS("GetTempPathW")) { *eax = wide_out("D:\\", a[1], a[0]); return 1; }       /* as GetTempPathA */
+    if (IS("GetTempFileNameW")) {                               /* (folder, prefix, unique, 260 characters): made in 8 bits, widened */
+        uint32_t t = cpu.g.r[4] - 0x3000u;
+        snprintf(str(t), 700, "%s", narrow(a[0])); snprintf(str(t + 0x400), 16, "%s", narrow(a[1]));
+        *eax = temp_file_name(t, a[1] ? t + 0x400 : 0, a[2], t + 0x800);
+        if (*eax) wide_out(str(t + 0x800), a[3], 260);
+        return 1;
+    }
+    if (IS("CopyFileW")) {
+        char from[700]; snprintf(from, sizeof from, "%s", narrow(a[0]));
+        *eax = copy_file(from, narrow(a[1]), a[2]); return 1;
+    }
+    if (IS("SetEnvironmentVariableW")) {
+        char name[700]; snprintf(name, sizeof name, "%s", narrow(a[0]));
+        set_env(name, a[1] ? narrow(a[1]) : NULL); *eax = 1; return 1;
+    }
+    if (IS("CreateProcessW")) {          /* (program, command line, ..., flags, environment, folder, startup, process): the A call on narrowed copies */
+        uint32_t sp = cpu.g.r[4], text[3] = {0, 0, 0}, save[10], k, n;
+        for (k = 0; k < 10; k++) save[k] = r32(sp + 4 + 4 * k);
+        for (j = 0; j < 2; j++) if (a[j]) {
+            for (n = 0; m16(a[j] + 2 * n); n++) ;
+            if (!(text[j] = heap_alloc(n + 1))) die("out of memory for a command line");
+            for (k = 0; k <= n; k++) mem[(text[j] + k) & MASK] = (uint8_t)m16(a[j] + 2 * k);
+            w32(sp + 4 + 4 * (uint32_t)j, text[j]);
+        }
+        if (a[6] && (a[5] & 0x400)) {                             /* CREATE_UNICODE_ENVIRONMENT */
+            for (n = 0; m16(a[6] + 2 * n) || m16(a[6] + 2 * n + 2); n++) ;
+            if (!(text[2] = heap_alloc(n + 2))) die("out of memory for an environment");
+            for (k = 0; k < n + 2; k++) mem[(text[2] + k) & MASK] = (uint8_t)m16(a[6] + 2 * k);
+            w32(sp + 28, text[2]);
+        } else if (!a[6]) w32(sp + 28, ENVA);                     /* no block: the child gets ours */
+        *eax = api("_CreateProcessA@40", sp);
+        for (k = 0; k < 10; k++) w32(sp + 4 + 4 * k, save[k]);
+        for (j = 0; j < 3; j++) if (text[j]) heap_free(text[j]);
+        return 1;
+    }
+    if (IS("CreateMutexW")) { *eax = 0x00700000u; return 1; }  /* one thread: never contended */
+    if (IS("RegQueryValueExW")) { *eax = 2; return 1; }        /* no registry */
+    if (IS("GetFileAttributesExA") || IS("GetFileAttributesExW")) {   /* (name, level, attributes, three times, size) */
         char path[700]; struct stat st; int k;
-        host_path(str(a[0]), path, sizeof path);
+        host_path(IS("GetFileAttributesExW") ? narrow(a[0]) : str(a[0]), path, sizeof path);
         if (stat(path, &st)) { *eax = fail(2, 0); return 1; }
         w32(a[2], S_ISDIR(st.st_mode) ? 0x10 : 0x20);
         for (k = 0; k < 3; k++) file_time(a[2] + 4 + 8 * (uint32_t)k, &st, path, -1);
@@ -594,6 +706,72 @@ static int runtime_api(const char *name, const uint32_t *a, uint32_t *eax) {
         *eax = wide_out(str(t + 0x400), full ? a[2] : a[1], full ? a[1] : a[0]);
         if (full && a[3] && *eax < a[1]) { const char *q = str(t + 0x400), *b = base_name(q); w32(a[3], *b ? a[2] + 2 * (uint32_t)(b - q) : 0); }
         return 1;
+    }
+    /* The W calls that Visual C++ 8.0 makes under Wine (docs/vc8-spike.md). Each runs its A twin on narrowed names. */
+    if (IS("InterlockedCompareExchange")) {                     /* (destination, exchange, comparand): the old value */
+        uint32_t old = r32(a[0]); if (old == a[2]) w32(a[0], a[1]); *eax = old; return 1;
+    }
+    if (IS("GetUserDefaultUILanguage")) { *eax = 0x0409; return 1; }     /* en-US: the messages are in folder 1033 */
+    if (IS("CryptCreateHash")) {                                  /* (provider, algorithm, key, flags, hash) */
+        uint32_t k; if (a[1] != 0x8003u) die("CryptCreateHash: algorithm %x is not MD5", (unsigned)a[1]);
+        for (k = 0; k < nhashes && hashes[k].used; k++) ;
+        if (k == nhashes) {
+            if (nhashes == 0x10000u || !(hashes = realloc(hashes, (nhashes + 16) * sizeof *hashes))) die("too many hashes open");
+            memset(hashes + nhashes, 0, 16 * sizeof *hashes); nhashes += 16;
+        }
+        hashes[k].used = 1; md5_init(&hashes[k].md5); w32(a[4], HASHH + k); *eax = 1; return 1;
+    }
+    if (IS("CryptHashData") || IS("CryptGetHashParam") || IS("CryptDestroyHash")) {
+        uint32_t k = a[0] - HASHH; uint8_t sum[16];
+        if (k >= nhashes || !hashes[k].used) { *eax = fail(6, 0); return 1; }
+        *eax = 1;
+        if (IS("CryptDestroyHash")) hashes[k].used = 0;
+        else if (IS("CryptHashData")) {
+            if (a[2] > MASK + 1u - (a[1] & MASK)) *eax = fail(87, 0); else md5_add(&hashes[k].md5, mem + (a[1] & MASK), a[2]);
+        }
+        else if (a[1] == 4) { if (a[2]) w32(a[2], 16); w32(a[3], 4); }                  /* HP_HASHSIZE */
+        else if (a[1] != 2) die("CryptGetHashParam: parameter %x", (unsigned)a[1]);   /* HP_HASHVAL */
+        else if (!a[2]) w32(a[3], 16);
+        else if (r32(a[3]) < 16) { w32(a[3], 16); *eax = fail(234, 0); }
+        else { md5_final(&hashes[k].md5, sum); memcpy(mem + (a[2] & MASK), sum, 16); w32(a[3], 16); }
+        return 1;
+    }
+    if (IS("CryptAcquireContextW")) { w32(a[0], 1); *eax = 1; return 1; }  /* as CryptAcquireContextA: one provider, names ignored */
+    if (IS("GetDiskFreeSpaceExW")) return runtime_api("_GetDiskFreeSpaceExA@16", a, eax);   /* the name is not read */
+    if (IS("RegOpenKeyExW")) { *eax = 2; return 1; }            /* no registry, as RegOpenKeyExA */
+    if (IS("GetSystemDirectoryW")) { *eax = wide_out("C:\\WINDOWS\\SYSTEM32", a[0], a[1]); return 1; }
+    if (IS("GetEnvironmentVariableW")) {                         /* the value is read in 8 bits, then widened into the buffer */
+        uint32_t sp = cpu.g.r[4], t = sp - 0x3000u, cap = a[2] < 0x1000u ? a[2] : 0x1000u, r;
+        snprintf(str(t), 1000, "%s", narrow(a[0])); w32(sp + 4, t); w32(sp + 8, t + 0x1000u); w32(sp + 12, cap);
+        r = api("_GetEnvironmentVariableA@12", sp);
+        if (!r) *eax = 0;
+        else if (r < a[2] && r < cap) *eax = wide_out(str(t + 0x1000u), a[1], a[2]);
+        else *eax = r;
+        return 1;
+    }
+    if (IS("lstrcmpiW")) {                                       /* ASCII case folding, as lstrcmpiA */
+        uint32_t p = a[0], q = a[1]; int c1, c2, d = 0;
+        for (;;) {
+            c1 = (int)m16(p); c2 = (int)m16(q);
+            if (c1 < 128) c1 = tolower(c1);
+            if (c2 < 128) c2 = tolower(c2);
+            if (c1 != c2 || !c1) { d = c1 - c2; break; }
+            p += 2; q += 2;
+        }
+        *eax = d < 0 ? BAD : d > 0; return 1;
+    }
+    if (IS("FindFirstFileW") || IS("FindNextFileW")) {           /* the A record, widened: the names are 260 and 14 characters */
+        uint32_t sp = cpu.g.r[4], t = sp - 0x3000u, out = a[1], k, r;
+        if (IS("FindFirstFileW")) { snprintf(str(t), 1000, "%s", narrow(a[0])); w32(sp + 4, t); }
+        else { w32(sp + 4, a[0]); }
+        w32(sp + 8, t + 0x1000u);
+        r = api(IS("FindFirstFileW") ? "_FindFirstFileA@8" : "_FindNextFileA@8", sp);
+        if (r != BAD) {
+            memcpy(mem + (out & MASK), mem + ((t + 0x1000u) & MASK), 0x2cu);
+            for (k = 0; k < 260; k++) w16(out + 0x2cu + 2 * k, mem[(t + 0x1000u + 0x2cu + k) & MASK]);
+            for (k = 0; k < 14; k++) w16(out + 0x234u + 2 * k, mem[(t + 0x1000u + 0x130u + k) & MASK]);
+        }
+        *eax = r; return 1;
     }
     if (IS("GetVersion")) *eax = WINDOWS;
     else if (IS("HeapCreate")) *eax = 0x300;
@@ -636,7 +814,11 @@ static int runtime_api(const char *name, const uint32_t *a, uint32_t *eax) {
     else if (IS("ReleaseMutex") || IS("SetEvent") || IS("InitializeCriticalSectionAndSpinCount") || IS("SetProcessWorkingSetSize") ||
              IS("CryptReleaseContext") || IS("LockFile") || IS("UnlockFile")) *eax = 1;
     else if (IS("CryptAcquireContextA")) { w32(a[0], 1); *eax = 1; }
-    else if (IS("CryptGenRandom")) { memset(str(a[2]), 0, a[1]); *eax = 1; }   /* fixed, so that runs agree */
+    else if (IS("CryptGenRandom")) {       /* fixed, so that runs agree. Each call differs: Visual C++ 8.0 names a temporary file this way and asks again while it exists */
+        static uint32_t calls; uint32_t k;
+        for (k = 0; k < a[1]; k++) mem[(a[2] + k) & MASK] = (uint8_t)(k < 4 ? calls >> 8 * k : 0);
+        calls++; *eax = 1;
+    }
     else if (IS("OpenEventA") || IS("OpenFileMappingA")) *eax = fail(2, 0);   /* no IDE and no other build around */
     else if (IS("WaitForMultipleObjects") || IS("HeapCompact")) *eax = 0;
     else if (IS("GetConsoleCP") || IS("GetConsoleOutputCP")) *eax = 437;
@@ -777,6 +959,11 @@ static int runtime_api(const char *name, const uint32_t *a, uint32_t *eax) {
             if (n < 0) for (n = 0; mem[(q + step * n) & MASK] || (wide && mem[(q + step * n + 1) & MASK]); n++) ;
             len[k] = n;
         }
+#ifdef WORD_SORT      /* MIDL 3.01's symbol tables. Only its spec asks: every other tool is built as before */
+        if (!wide && !(a[1] & 1) && (a[1] & 0x30000) == 0x30000) {
+            *eax = word_sort(mem + (a[2] & MASK), len[0], mem + (a[4] & MASK), len[1]); return 1;
+        }
+#endif
         for (j = 0; j < len[0] || j < len[1]; j++) {
             x = j < len[0] ? (wide ? (int)m16(a[2] + 2 * j) : mem[(a[2] + j) & MASK]) : -1;
             y = j < len[1] ? (wide ? (int)m16(a[4] + 2 * j) : mem[(a[4] + j) & MASK]) : -1;
@@ -828,11 +1015,74 @@ static uint32_t find_resource(int m, uint32_t name, uint32_t type, int wide) {
     return dir;
 }
 
+/* LoadLibraryEx with LOAD_LIBRARY_AS_DATAFILE on a DLL with no code (the message DLLs of Visual C++ 8.0): the sections
+ * are copied into the guest heap at their RVAs, and the handle is the base. Nothing is run and nothing is relocated, so
+ * the image is used only for its resources. 0 when there is no such file or no room in md[]. */
+static uint32_t load_resource_dll(const char *guest) {
+    char path[700]; FILE *f; long n; unsigned char *d; uint32_t h, size, hdrsize, base, so, k; uint16_t nsec, optsz;
+    int i;
+    host_path(guest, path, sizeof path);
+    for (i = 0; i < ndyn; i++) if (!strcmp(dyn_path[i], path)) return md[nmodules + i].base;
+    if (nmodules + ndyn == MAXMOD || strlen(path) >= sizeof dyn_path[0]) return 0;
+    if (!(f = fopen(path, "rb"))) return 0;
+    /* a folder, an empty file and one that could not fit the guest are not images (ftell gives -1 or LONG_MAX) */
+    if (fseek(f, 0, SEEK_END) || (n = ftell(f)) < 64 || (unsigned long)n > SPACE_END || fseek(f, 0, SEEK_SET)) { fclose(f); lasterr = 193; return 0; }
+    d = malloc((size_t)n);
+    if (!d || fread(d, 1, (size_t)n, f) != (size_t)n) { free(d); fclose(f); lasterr = 193; return 0; }
+    fclose(f);
+#define U32(o) ({ uint32_t v_; memcpy(&v_, d + (o), 4); v_; })
+#define BADEXE do { free(d); lasterr = 193; return 0; } while (0)       /* ERROR_BAD_EXE_FORMAT */
+    /* every offset is checked by subtracting from what is left, so that no sum can wrap */
+    h = U32(0x3c);
+    if (h > (uint32_t)n || (uint32_t)n - h < 24 + 96 + 24 || memcmp(d + h, "PE\0\0", 4)) BADEXE;
+    memcpy(&nsec, d + h + 6, 2); memcpy(&optsz, d + h + 20, 2);
+    size = U32(h + 24 + 56); hdrsize = U32(h + 24 + 60); so = h + 24 + optsz;
+    if (hdrsize > (uint32_t)n) hdrsize = (uint32_t)n;
+    if (!size || size > 0x0f000000u || hdrsize > size || so > (uint32_t)n || nsec > ((uint32_t)n - so) / 40) BADEXE;
+    for (k = 0; k < nsec; k++) {
+        uint32_t rva = U32(so + 40 * k + 12), rs = U32(so + 40 * k + 16), off = U32(so + 40 * k + 20);
+        if (off && rs && (off > (uint32_t)n || rs > (uint32_t)n - off || rva >= size)) BADEXE;
+    }
+    base = heap_alloc(size);
+    if (!base) die("no room for %s", path);
+    memset(mem + (base & MASK), 0, size);
+    memcpy(mem + (base & MASK), d, hdrsize);
+    for (k = 0; k < nsec; k++) {
+        uint32_t vs = U32(so + 40 * k + 8), rva = U32(so + 40 * k + 12), rs = U32(so + 40 * k + 16), off = U32(so + 40 * k + 20), c;
+        if (!off || !rs) continue;
+        c = vs && vs < rs ? vs : rs; if (c > size - rva) c = size - rva;
+        memcpy(mem + ((base + rva) & MASK), d + off, c);
+    }
+    i = nmodules + ndyn++;
+    md[i].base = base; md[i].size = size; md[i].entry = 0; md[i].dll = 1; md[i].started = 1;
+    md[i].expdir = 0; md[i].expsize = 0; md[i].tls = 0; md[i].rsrc = U32(h + 24 + 96 + 16);
+    snprintf(dyn_path[i - nmodules], sizeof dyn_path[0], "%s", path);
+    free(d);
+#undef U32
+#undef BADEXE
+    return base;
+}
+
 /* the calls that are about modules; 0 when the name is an ordinary one */
 static int module_api(const char *name, uint32_t sp, uint32_t ret) {
     uint32_t a0 = r32(sp + 4), a1 = r32(sp + 8), a2 = r32(sp + 12), eax; int i;
 #define IS(s) (!strncmp(name, "_" s "@", sizeof s + 1))
-    if (IS("LoadLibraryA") || IS("GetModuleHandleA")) {
+    if (IS("LoadLibraryExW")) {                                  /* the name narrowed below the stack, then the A form */
+        uint32_t t = sp - 0x3000u;
+        if (a0) { snprintf(str(t), 1000, "%s", narrow(a0)); w32(sp + 4, t); }
+        return module_api("_LoadLibraryExA@12", sp, ret);
+    }
+    if (IS("LoadLibraryExA")) {                                  /* flag 2 (LOAD_LIBRARY_AS_DATAFILE): the resources of a DLL */
+        const char *s = a0 ? str(a0) : NULL;
+        lasterr = 126;
+        eax = s && (a2 & 2) ? load_resource_dll(s) : 0;          /* a file that is no image leaves 193 */
+        cpu.g.r[4] = sp + 16;
+    } else if (IS("LoadLibraryW") || IS("GetModuleHandleW")) {         /* the name narrowed below the stack, then the A path */
+        uint32_t t = sp - 0x3000u; int is_load = IS("LoadLibraryW");
+        if (a0) { snprintf(str(t), 1000, "%s", narrow(a0)); w32(sp + 4, t); }     /* NULL names the program itself */
+        return module_api(is_load ? "_LoadLibraryA@4" : "_GetModuleHandleA@4", sp, ret);
+    }
+    else if (IS("LoadLibraryA") || IS("GetModuleHandleA")) {
         const char *s = a0 ? str(a0) : NULL, *b = s ? base_name(s) : NULL;
         i = s ? find_module(s) : me;
         if (i >= 0) eax = md[i].base;
@@ -882,10 +1132,24 @@ static int module_api(const char *name, uint32_t sp, uint32_t ret) {
  * that takes the exception unwinds with RtlUnwind and jumps to its own code, so it never returns here. */
 static const int CTXREG[8] = {0xb0, 0xac, 0xa8, 0xa4, 0xc4, 0xb4, 0xa0, 0x9c};   /* eax..edi in a CONTEXT */
 
+/* The handlers running, outermost first: the stack each was called on and what it was given. Windows keeps both itself,
+ * so a handler may pop its arguments (Borland's do) or write over them, and it need not return at all. */
+typedef struct { uint32_t sp, rec, frame, ctx; } Handling;
+static Handling handling[64]; static int nhandling;
+
 static void call_handler(uint32_t sp, uint32_t rec, uint32_t frame, uint32_t ctx, uint32_t tramp) {
+    while (nhandling && handling[nhandling - 1].sp <= sp) nhandling--;              /* left by a jump */
+    if (nhandling == 64) memmove(handling, handling + 1, (size_t)--nhandling * sizeof *handling);
+    handling[nhandling].sp = sp; handling[nhandling].rec = rec; handling[nhandling].frame = frame; handling[nhandling].ctx = ctx; nhandling++;
     cpu.g.r[4] = sp;
     push32(&cpu, ctx + 0x2d0); push32(&cpu, ctx); push32(&cpu, frame); push32(&cpu, rec); push32(&cpu, tramp);
     cpu.eip = r32(frame + 4); cpu.flags &= ~(uint32_t)DF;
+}
+/* A handler returned: the innermost one whose stack is not below where this return left the stack pointer. */
+static Handling handled(void) {
+    while (nhandling && handling[nhandling - 1].sp < cpu.g.r[4]) nhandling--;
+    if (!nhandling) die("an exception handler returned with a stack it was not given");
+    return handling[--nhandling];
 }
 static void unhandled(uint32_t rec) { die("the compiler raised Win32 exception %08x", (unsigned)r32(rec)); }
 
@@ -913,7 +1177,7 @@ static void raise_fault(uint32_t at, int writes) {
     raise_exception(sp);
 }
 static void seh_returned(void) {
-    uint32_t sp = cpu.g.r[4], rec = r32(sp), frame = r32(sp + 4), ctx = r32(sp + 8), verdict = cpu.g.r[0]; int k;
+    Handling h = handled(); uint32_t rec = h.rec, frame = h.frame, ctx = h.ctx, verdict = cpu.g.r[0]; int k;
     if (verdict == 0) {                                         /* ExceptionContinueExecution */
         for (k = 0; k < 8; k++) cpu.g.r[k] = r32(ctx + CTXREG[k]);
         cpu.flags = r32(ctx + 0xc0); cpu.eip = r32(ctx + 0xb8); return;
@@ -941,9 +1205,9 @@ static void rtl_unwind(uint32_t sp) {
     unwind_step(state, rec, ctx);
 }
 static void unwind_returned(void) {
-    uint32_t sp = cpu.g.r[4], rec = r32(sp), frame = r32(sp + 4), ctx = r32(sp + 8);
-    w32(TEB, r32(frame));
-    unwind_step(sp + 16, rec, ctx);
+    Handling h = handled();
+    w32(TEB, r32(h.frame));
+    unwind_step(h.sp, h.rec, h.ctx);
 }
 
 /* Thread-local variables declared in the image (Borland's run-time uses them): fs:[0x2c] leads to one block a module.
@@ -959,10 +1223,9 @@ static void make_tls(void) {
 }
 
 static int run_modules(const char *program, const char *cmdline) {
-    int i, stats = getenv("STATS") != NULL, interp_only = getenv("MSC7_INTERP") != NULL, trace = getenv("MSC7_TRACE") != NULL;
+    int i, stats = getenv("STATS") != NULL, interp_only = getenv("MSC7_INTERP") != NULL, trace = getenv("MSC7_TRACE") != NULL, status = -1;
     unsigned long long native = 0, fallback = 0; int *profiled;
     uint32_t came[8] = {0}; unsigned ncame = 0;                 /* the last places it ran, for the message when it goes wrong */
-    static const char defenv[] = "PATH=C:\\BIN\0INCLUDE=C:\\INCLUDE\0LIB=C:\\LIB\0TMP=D:\\\0";
     const char *hex = getenv("HOSTENV");
     if (!(mem = calloc((size_t)SIZE + 4096, 1))) die("out of memory");
     mem = (uint8_t *)(((uintptr_t)mem + 4095) & ~(uintptr_t)4095);
@@ -973,7 +1236,7 @@ static int run_modules(const char *program, const char *cmdline) {
     for (i = 0; i < nmodules; i++) if (md[i].size) bind_module(i);
     std_layout = 1; host_new_case = 1; host_keep_case = 1; image_base = md[me].base; rsrc_rva = md[me].rsrc;
     snprintf(str(CMD), 0x1000, "%s", cmdline);
-    if (hex) env_from_hex(hex, mem + ENVA, 0xffff); else memcpy(mem + ENVA, defenv, sizeof defenv);
+    if (hex) env_from_hex(hex, mem + ENVA, 0xffff); else default_env(mem + ENVA, 0xffff);
     snprintf(str(MODN), 0x1000, "C:\\%s", modules[me].file);
     { char *q; for (q = str(MODN); *q; q++) if (*q == '/') *q = '\\'; }
     w32(TEB, BAD); w32(TEB + 0x18, TEB); w32(TEB + 4, STACK); w32(TEB + 8, STACK - 0x100000);
@@ -990,7 +1253,9 @@ static int run_modules(const char *program, const char *cmdline) {
             uint32_t sp = cpu.g.r[4], ret, pop; const char *fn, *at; int k;
             if (cpu.eip == SEH_TRAMP) { seh_returned(); continue; }
             if (cpu.eip == UNWIND_TRAMP) { unwind_returned(); continue; }
-            if (cpu.eip == TRAMP) { if (!npend) die("stray DllMain return"); npend--; cpu.eip = pend[npend].ret; cpu.g.r[0] = pend[npend].val; continue; }
+            if (cpu.eip == TRAMP) { if (!npend) die("stray DllMain return"); npend--; cpu.eip = pend[npend].ret; cpu.g.r[0] = pend[npend].val; if (nattached < MAXMOD) attached[nattached++] = pend[npend].module; continue; }
+            /* a process that exits tells its DLLs, the last attached first: the C run-time flushes its streams then */
+            if (cpu.eip == DETACH_TRAMP) { if (!next_detach()) exited = status; continue; }
             k = (int)((cpu.eip - STUB) / 4);
             if (k >= nstubs) {
                 for (k = 0; k < 8; k++) fprintf(stderr, "msc7: before that %08x\n", (unsigned)came[(ncame + k) & 7]);
@@ -1011,6 +1276,9 @@ static int run_modules(const char *program, const char *cmdline) {
                 if (!runtime_api(fn, a, &cpu.g.r[0])) cpu.g.r[0] = api(fn, sp);
                 if (trace) fprintf(stderr, "answer %s %08x from %08x\n", fn, (unsigned)cpu.g.r[0], (unsigned)ret);
             } cpu.g.r[4] = sp + 4 + pop; cpu.eip = ret;
+            if (exited >= 0 && status < 0 && !strncmp(fn, "_ExitProcess@", 13)) {       /* a second exit, from a DllMain, ends it */
+                status = exited; if (next_detach()) exited = -1;
+            }
         } else {
             int m = module_at(cpu.eip);
             came[ncame++ & 7] = cpu.eip;

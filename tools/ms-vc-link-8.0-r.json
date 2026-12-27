@@ -1,0 +1,4 @@
+{"name": "ms-vc-link-8.0-r", "kind": "pe32", "exe": "BIN/link.exe", "keep_case": true, "env": {"LIB": "C:\\LIB", "INCLUDE": "C:\\INCLUDE"}, "volatile": ["pe-checksum", "link-clock", "pdb-id", "pdb-unset", "link-temp-names"], "reference_ram_mb": 64, "reference_temp": "D:\\", "reference_patch": {"BIN/mspdb80.dll": [[82097, "0a", "00"], [82099, "06", "01"]]}, "reference_server": "BIN/mspdbsrv.exe", "reference_no_aslr": true, "reference_winsxs": ["BIN/msvcr80.dll"],
+ "modules": [["BIN/link.exe", "400000"], ["BIN/c2.dll", "4c0000"], ["BIN/mspdbcore.dll", "300000"], ["BIN/msobj80.dll", "750000"], ["BIN/msvcr80.dll", "762000"]],
+ "optional_modules": [["BIN/msdis150.dll", "240000"], ["BIN/cvtres.exe", "400000"]],
+ "cflags": ["-DMASK=0x7fffffffu", "-DFASTMEM", "-DWINDOWS=0x0a280105u", "-DLAST_ADDRESS=0xfffeffffu", "-DLOW_STACK", "-DHEAP=0x800000u", "-DWINE_TOP"], "gen_env": {"GEN_BLOCKS": "1", "GEN_POINTERS": "1"}}

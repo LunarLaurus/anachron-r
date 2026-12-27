@@ -1,0 +1,9 @@
+needs: link
+bits: 16 32
+host: yes
+flags: -fcommon
+sources: a.c b.c main.c
+expected: expected.txt
+steps: CL a.c b.c main.c (tentative definitions), then LINK a b main
+note: a tentative definition in two objects is a common symbol. Not strict C89 when both objects define it with an
+      initialiser; these files have one tentative definition each. Host gcc 10 and later need -fcommon for it to link.

@@ -84,7 +84,7 @@ def lift(i):
         return f'c->eip=(--c->g.r[1]{more})?{ops[0].imm:#x}u:{nxt};'
     if m == 'jecxz': return f'c->eip=c->g.r[1]?{nxt}:{ops[0].imm:#x}u;'
     if m == 'xlatb' and not i.prefix[1]: return 'c->g.b[0]=rd8(c,c->g.r[3]+c->g.b[0]);' + go
-    if m == 'pushfd': return 'push32(c,(c->flags&0xcd5u)|0x202u);' + go
+    if m == 'pushfd': return 'push32(c,(c->flags&0x240cd5u)|0x202u);' + go
     if m == 'leave': return 'c->g.r[4]=c->g.r[5];c->g.r[5]=pop32(c);' + go
     if m == 'cdq': return 'c->g.r[2]=(c->g.r[0]>>31)?0xffffffffu:0;' + go
     if m == 'cbw': return 'c->g.x[0]=(uint16_t)(int16_t)(int8_t)c->g.b[0];' + go
@@ -146,7 +146,7 @@ def emit(base, img, seen, out, entry_name):
             mid = (lo + hi) // 2
             return f'if(c->eip<={chunks[mid-1][-1][0]:#x}u){{{search(lo, mid)}}}{search(mid, hi)}'
         f.write(f'int {entry_name}(CPU*c){{' + (search(0, len(chunks)) if chunks else 'return 0;') + '}\n')
-    open(out + '.tab', 'w').write('\n'.join(table))
+    with open(out + '.tab', 'w') as f: f.write('\n'.join(table))
     total = len(lifted)+sum(bad.values())
     print(f'{entry_name}: {len(lifted)}/{total} instructions; unlifted {dict(sorted(bad.items(), key=lambda x: -x[1])[:8])}')
 

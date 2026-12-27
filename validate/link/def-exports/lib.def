@@ -1,0 +1,4 @@
+LIBRARY LIBCASE
+EXPORTS
+    add_one
+    times_two @2

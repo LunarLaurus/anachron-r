@@ -1,0 +1,466 @@
+{
+ "borland-brc32-5.5-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "40 same",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "borland-brcc32-5.5-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "40 same",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "borland-cpp32-4.0-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "40 same",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "borland-cpp32-5.5-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "40 same",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "borland-ilink32-5.02-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "-",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "borland-ilink32-5.5-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "30 same",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "borland-implib-3.1-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "40 same",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "borland-implib-5.5-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "40 same",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "borland-tasm-3.1-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "138 same, 22 same, no new file",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "borland-tlib-3.02-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "27 same, no new file, 13 same",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "borland-tlib-3.02-r@v2": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "37 same, 3 same, no new file",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "borland-tlib-4.5-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "36 same, 4 same, no new file",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "borland-tlink32-4.0-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "61 same, 5 same, no new file",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "borland-tlink32-4.0-r@tasm4": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "20 same, no new file, 60 same",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "borland-tlink32-4.0-r@tasm4b": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "75 same, 5 same, no new file",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "borland-tlink32-5.0-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "46 same",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "borland-tlink32-5.02-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "45 same",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "link": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "79 same",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-c-cvpack-6.0a-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "40 same, no new file",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-c-implib-6.0a-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "40 same",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-c-implib-7.0-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "40 same",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-c-lib-6.0a-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "40 same",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-c-lib-6.0a-r@v2": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "40 same",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-c-lib-7.0-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "40 same",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-c-lib-7.0-r@v2": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "40 same",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-c-link-6.0a-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "40 same",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-5.0-sp3-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "99 same, 21 same, no new file",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-5.0-sp3-r@b": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "102 same, 18 same, no new file",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-6.0-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "100 same, 20 same, no new file",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-6.0-r@b": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "105 same, 15 same, no new file",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-6.0-sp4-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "100 same, 20 same, no new file",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-6.0-sp4-r@b": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "105 same, 15 same, no new file",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-6.0-sp5-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "100 same, 20 same, no new file",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-6.0-sp5-r@b": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "105 same, 15 same, no new file",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-6.0-sp5pp-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "99 same, 21 same, no new file",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-6.0-sp5pp-r@b": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "105 same, 15 same, no new file",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-7.1-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "109 same, 11 same, no new file",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-7.1-r@b": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "113 same, 7 same, no new file",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-8.0-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "161 same, 9 same, no new file",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-cvtres-5.0-sp3-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "54 same",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-cvtres-6.0-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "54 same",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-cvtres-6.0-sp4-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "54 same",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-cvtres-6.0-sp5-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "54 same",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-cvtres-6.0-sp5pp-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "54 same",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-cvtres-7.1-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "54 same",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-implib-1.5-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "20 same",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-lib-1.5-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "30 same",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-link-1.5-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "79 same",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-link-7.1-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "42 same, 6 same, no new file, 12 differ only in unset bytes",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-link-7.1-r@bind": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "30 same, no new file",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-link-7.1-r@edit": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "30 same, no new file",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-link-7.1-r@linkjobs2": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "42 same, 6 same, no new file, 12 differ only in unset bytes",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-link-7.1-r@linkjobs3": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "6 same, 12 differ only in unset bytes",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-link-8.0-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "76 same, 14 differ only in unset bytes",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-rc-1.5-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "40 same",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-rc-5.0-sp3-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "54 same, 6 same, no new file",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "ms-vc-rc-6.0-r": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "54 same, 6 same, no new file",
+   "runtime": "6b3801df09550150"
+  }
+ },
+ "tlink32": {
+  "linux-x64": {
+   "commit": "e93d5c2",
+   "date": "2026-12-26",
+   "jobs": "23 same, 3 same, no new file",
+   "runtime": "6b3801df09550150"
+  }
+ }
+}

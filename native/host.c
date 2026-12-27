@@ -73,27 +73,153 @@ static const char *spelled(const char *part) {
     return NULL;
 }
 
-/* DOS path to host path, matching each component without regard to case. */
+/* "." and ".." in the names of p, taken out in place. In a rooted path ".." at the top stays there, as under DOS, so no
+ * such name leads out of the folder that stands for its drive. In a relative one (climbs) it stays in the path and means
+ * the folder above the current one, so /I../inc finds what it names. Windows drops a name's trailing dots and blanks, so
+ * ".. " and "..." count as ".." here too, on every host. */
+static void flatten(char *p, int climbs) {
+    char *from = p, *to = p, *floor = p;          /* floor: the end of the ".." names kept, which nothing takes away */
+    while (*from) {
+        char *end = strchr(from, '/'); size_t n = end ? (size_t)(end - from) : strlen(from), tail = n > 2 ? 2 : n;
+        char *next = from + (end ? n + 1 : n);
+        while (tail < n && (from[tail] == '.' || from[tail] == ' ')) tail++;
+        if (n > 1 && from[0] == '.' && from[1] == '.' && tail == n) {
+            if (to > floor) { while (to > floor && *--to != '/') ; }
+            else if (climbs) { if (to > p) *to++ = '/'; *to++ = '.'; *to++ = '.'; floor = to; }
+        } else if (n && !(n == 1 && from[0] == '.')) { if (to > p) *to++ = '/'; memmove(to, from, n); to += n; }
+        from = next;
+    }
+    *to = 0;
+}
+
+/* Is this a path of the host, as in /Fo/tmp/x.obj or /I/opt/inc? It starts at the root, its first name is there, and
+ * either the folder it names a file in is there too or the current folder has nothing of the first name. (Otherwise DOS's
+ * "root of the drive" keeps its meaning.) Never on Windows,
+ * where such a name has no drive to be told apart by. */
+int host_absolute(const char *s) {
+#ifdef _WIN32
+    (void)s; return 0;
+#else
+    char first[600]; size_t n = 1; struct stat st; DIR *d; struct dirent *e; int here = 0;
+    if ((s[0] != '/' && s[0] != '\\') || !s[1] || s[1] == '/' || s[1] == '\\') return 0;
+    first[0] = '/';
+    while (s[n] && s[n] != '/' && s[n] != '\\' && n < sizeof first - 1) first[n] = s[n], n++;
+    first[n] = 0;
+    if (!strcmp(first, "/.") || !strcmp(first, "/..") || stat(first, &st)) return 0;
+    {   char folder[600]; char *end;
+        snprintf(folder, sizeof folder, "%s", s);
+        for (end = folder; *end; end++) if (*end == '\\') *end = '/';
+        end = strrchr(folder, '/');
+        if (end > folder) { *end = 0; if (!stat(folder, &st) && S_ISDIR(st.st_mode)) return 1; }
+    }
+    if ((d = opendir("."))) {
+        while (!here && (e = readdir(d))) here = same_name(e->d_name, first + 1);
+        closedir(d);
+    }
+    return !here;
+#endif
+}
+
+/* The full name of a relative path that climbs above the current folder, as Z:/... ; 0 if it does not climb. Written as
+ * D:\..\x it would stop at the drive's root and name something else. */
+int host_above(const char *s, char *full, size_t n) {
+#ifdef _WIN32
+    (void)s; (void)full; (void)n; return 0;
+#else
+    char rel[600], cwd[600], all[1200]; size_t k;
+    if (s[0] && s[1] == ':') { if (toupper((unsigned char)s[0]) != 'D') return 0; s += 2; }
+    if (*s == '/' || *s == '\\') return 0;
+    snprintf(rel, sizeof rel, "%s", s);
+    for (k = 0; rel[k]; k++) if (rel[k] == '\\') rel[k] = '/';
+    flatten(rel, 1);
+    if (strncmp(rel, "..", 2) || (rel[2] && rel[2] != '/') || !getcwd(cwd, sizeof cwd)) return 0;
+    snprintf(all, sizeof all, "%s/%s", cwd + 1, rel);
+    flatten(all, 0);
+    return (size_t)snprintf(full, n, "Z:/%s", all) < n;
+#endif
+}
+
+/* The environment a tool starts with. TMP is D:\, the current folder, unless TOOL_TMP names a folder. It is not taken
+ * from the host's TMP: Visual C++ 6.0 and 7.1 order some functions by where their temporary files' names lie, so a long
+ * folder name can change an object. */
+size_t default_env(uint8_t *out, size_t max) {
+    static const char fixed[] = "PATH=C:\\BIN\0INCLUDE=C:\\INCLUDE\0LIB=C:\\LIB";
+#ifdef _WIN32
+    const char *tmp = NULL;              /* a Windows folder on C: or D: would name one of the tool's own two drives */
+#else
+    const char *tmp = getenv("TOOL_TMP");
+#endif
+    char value[600] = "D:\\"; struct stat st; size_t n = sizeof fixed, k;
+    if (tmp && *tmp && strlen(tmp) < sizeof value - 3 && !stat(tmp, &st) && S_ISDIR(st.st_mode)) {
+        snprintf(value, sizeof value, "%s%s", host_absolute(tmp) ? "Z:" : "", tmp);
+        for (k = 0; value[k]; k++) if (value[k] == '/') value[k] = '\\';
+        while (k > 3 && value[k - 1] == '\\') value[--k] = 0;
+    }
+    if (n + strlen(value) + 6 > max) die("environment too large");
+    memcpy(out, fixed, n);
+    n += (size_t)snprintf((char *)out + n, max - n, "TMP=%s", value) + 1;
+    out[n++] = 0; return n;
+}
+
+/* DOS path to host path, matching each component without regard to case. C: is the toolset and D: the current folder;
+ * Z: is the host's root, where an absolute host path goes (host_absolute). There is no other drive: its names come out
+ * empty, so whatever opens or looks for one fails. */
 void host_path(const char *dos, char *out, size_t n) {
-    char p[600], *part; size_t k;
+    char p[600], *part; size_t k; int c = 0, root = 0, climbs;
     snprintf(p, sizeof p, "%s", dos);
     for (k = 0; p[k]; k++) if (p[k] == '\\') p[k] = '/';
     part = p;
     snprintf(out, n, ".");
-    if (p[0] && p[1] == ':') { if (toupper((unsigned char)p[0]) == 'C') snprintf(out, n, "%s", toolset); part = p + 2; }
-    else if (p[0] == '/') part = p;
+    if (p[0] && p[1] == ':') {
+        int drive = toupper((unsigned char)p[0]);
+#ifndef _WIN32
+        root = drive == 'Z' && p[2] == '/';     /* only as host_absolute's paths are spelled: Z:/... */
+#endif
+        if (drive != 'C' && drive != 'D' && !root) { out[0] = 0; return; }
+        if ((c = drive == 'C')) snprintf(out, n, "%s", toolset);
+        part = p + 2;
+    } else root = host_absolute(p);
+    if (root) out[0] = 0;
+    climbs = !c && !root && *part != '/';         /* no drive or D:, and nothing that starts at its root */
+    flatten(part, climbs);
+    /* TOOL_SYSTEM_DLLS: a folder that stands for C:\WINDOWS\SYSTEM32. There is none otherwise, and LINK /bind with no
+     * path= binds against the DLLs it finds there (docs/quirks.md). */
+    const char *system = getenv("TOOL_SYSTEM_DLLS"); static const char in[] = "WINDOWS/SYSTEM32/";
+    for (k = 0; in[k] && toupper((unsigned char)part[k]) == in[k]; k++) ;
+    if (c && system && !in[k]) { snprintf(out, n, "%s", system); part += k; }
     for (part = strtok(part, "/"); part; part = strtok(NULL, "/")) {
         char found[300]; DIR *d; struct dirent *e;
-        if (!strcmp(part, ".")) continue;
         for (k = 0; part[k] && k < sizeof found - 1; k++) found[k] = host_new_case ? part[k] : (char)toupper((unsigned char)part[k]);
         found[k] = 0;
         if (!host_new_case) { const char *as = spelled(part); if (as) memcpy(found, as, k); }
-        if ((d = opendir(out))) {
+        struct stat st; char exact[900];
+        snprintf(exact, sizeof exact, "%s/%s", out, part);
+        if (root && !stat(exact, &st)) snprintf(found, sizeof found, "%s", part);
+        else if ((d = opendir(*out ? out : "/"))) {
             while ((e = readdir(d))) if (same_name(e->d_name, part)) { snprintf(found, sizeof found, "%s", e->d_name); break; }
             closedir(d);
         }
         k = strlen(out); snprintf(out + k, n - k, "/%s", found);
     }
+    if (root && !*out) snprintf(out, n, "/");
+}
+
+/* are two host names one file? Each must exist */
+int host_same_file(const char *a, const char *b) {
+#ifdef _WIN32
+    BY_HANDLE_FILE_INFORMATION info[2]; const char *name[2] = {a, b}; int k;
+    for (k = 0; k < 2; k++) {
+        HANDLE h = CreateFileA(name[k], 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+        int ok = h != INVALID_HANDLE_VALUE && GetFileInformationByHandle(h, &info[k]);
+        if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+        if (!ok) return 0;
+    }
+    return info[0].dwVolumeSerialNumber == info[1].dwVolumeSerialNumber && info[0].nFileIndexHigh == info[1].nFileIndexHigh &&
+           info[0].nFileIndexLow == info[1].nFileIndexLow;
+#else
+    struct stat x, y;
+    return !stat(a, &x) && !stat(b, &y) && x.st_dev == y.st_dev && x.st_ino == y.st_ino;
+#endif
 }
 
 int wild_match(const char *p, const char *s) {

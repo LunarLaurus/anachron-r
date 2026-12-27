@@ -1,0 +1,7 @@
+needs: link
+bits: 32
+host: no
+sources: main.c app.rc
+steps: CL main.c, RC app.rc (or RC /r app.rc), LINK main app.res
+note: a string table and a menu are bound into the program. Only RC /r and the link are compared; binding resources
+      with the 16-bit linker is not covered (see docs/status.md).

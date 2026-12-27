@@ -1,0 +1,9 @@
+needs: regress
+quirk: LINK 5.30 `/CO`: write bit of each CodeView segment map entry
+family: msc6 msc7 vc15 vc5
+bits: 16 32
+host: no
+job: CL /c /Od main.c helper.c
+steps: CL /c /Od (no /Zi) main.c helper.c ; LINK /NOD /SEG:256 /CO main helper
+guards: the write bit of the CodeView segment map. Only segments the file has are compared, with the mask named by the
+        quirk applied to the original side.

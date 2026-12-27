@@ -6,8 +6,12 @@
 #include <time.h>
 #include <unicorn/unicorn.h>
 #include "host.h"
+#include "memstatus.h"
 #include "util.h"
 #include "rt32.h"
+#include "passlayout.h"
+#include "valloc.h"
+#include "reloc.h"
 
 #define SIZE (MASK + 1u)
 /* where LINK maps its .ilk, for a 32-bit build (native/modules.c), and how much of that has memory behind it */
@@ -49,7 +53,7 @@
 #define FIXED_TIME 725000000            /* fixed clock, so output is reproducible */
 
 #ifdef PE_MODULES
-static int host_windows_x87 = 1;
+int host_windows_x87 = 1;          /* a module build whose driver does not set it is a Win32 tool */
 #else
 int host_windows_x87;              /* set by the drivers of Win32 tools; C 7.0 and VC 1.5 ran under a DOS extender */
 #endif
@@ -282,7 +286,10 @@ static uint32_t api(const char *name, uint32_t sp) {
     }
     if (IS("GetFullPathNameA")) {                              /* relative names are under D:\ */
         const char *s = str(a[0]); char full[700]; char *p, *last; size_t n;
-        if (s[0] && s[1] == ':') snprintf(full, sizeof full, "%s", s);
+        if (!strcmp(s, ".") || ((s[0] == 'D' || s[0] == 'd') && !strcmp(s + 1, ":."))) snprintf(full, sizeof full, "D:\\");  /* the current folder is D:\ itself */
+        else if (host_above(s, full, sizeof full)) ;
+        else if (s[0] && s[1] == ':') snprintf(full, sizeof full, "%s", s);
+        else if (host_absolute(s)) snprintf(full, sizeof full, "Z:%s", s);
         else snprintf(full, sizeof full, "D:%s%s", s[0] == '\\' || s[0] == '/' ? "" : "\\", s);
         for (p = full; *p; p++) if (*p == '/') *p = '\\';
         n = strlen(full); if (n >= a[1]) return (uint32_t)n + 1;
@@ -309,7 +316,9 @@ static uint32_t api(const char *name, uint32_t sp) {
     }
     /* one thread, no user interface: what Borland C++ 5.02's run-time asks for at start-up */
     if (IS("EnterCriticalSection") || IS("LeaveCriticalSection") || IS("InitializeCriticalSection")) return 0;
-    if (IS("GetCurrentThreadId")) return 1;
+    /* one thread a process; Visual C++ 6.0 names its temporary files after it, so copies running at once must differ. Five
+       digits at most, so the names keep their length (which can change an object) */
+    if (IS("GetCurrentThreadId")) return (uint32_t)(getpid() - 1) % 99999u + 1;
     if (IS("FreeLibrary") || IS("VirtualProtect")) { if (!strcmp(name, "_VirtualProtect") && a[3]) w32(a[3], 0x40); return 1; }
     if (IS("LoadLibraryA")) return fail(126, 0);               /* optional DLLs are absent */
     if (IS("GetACP")) return 1252;
@@ -320,8 +329,7 @@ static uint32_t api(const char *name, uint32_t sp) {
         return (uint32_t)n;
     }
     if (IS("GlobalMemoryStatus")) {
-        static const uint32_t m[8] = {32, 50, 0x4000000, 0x2000000, 0x8000000, 0x4000000, 0x7ffe0000, 0x70000000};
-        memcpy(str(a[0]), m, sizeof m); return 0;
+        memcpy(str(a[0]), memory_status, sizeof memory_status); return 0;
     }
     if (IS("MessageBoxA")) { fprintf(stderr, "%s: %s\n", str(a[2]), str(a[1])); return 1; }
     /* what Borland C++ 5.5.1's run-time adds */
@@ -335,7 +343,7 @@ static uint32_t api(const char *name, uint32_t sp) {
     if (IS("TlsGetValue")) { lasterr = 0; return a[0] < 64 ? tls[a[0]] : 0; }
     if (IS("TlsSetValue")) { if (a[0] >= 64) return 0; tls[a[0]] = a[1]; return 1; }
     if (IS("TlsFree")) return 1;
-    if (IS("LocalAlloc")) { uint32_t n = (a[1] + 15) & ~15u, p; if (brk_ + n + 16 > SPACE_END) return fail(8, 0); p = brk_ + 8; brk_ += n + 16; w32(p - 8, a[1]); return p; }
+    if (IS("LocalAlloc")) { uint32_t n = (a[1] + 15) & ~15u, p; if (!block_fits(brk_, a[1], SPACE_END)) return fail(8, 0); p = brk_ + 8; brk_ += n + 16; w32(p - 8, a[1]); return p; }
     if (IS("LocalFree")) return 0;
     if (IS("LoadLibraryExA")) return fail(126, 0);
     if (IS("GetOEMCP")) return 437;
@@ -418,11 +426,12 @@ static uint32_t api(const char *name, uint32_t sp) {
     if (IS("GetCommandLineA")) return CMD;
     if (IS("GetLastError")) return lasterr;
     if (IS("VirtualAlloc")) {
-        /* 4 KB granularity like the original DPMI host: the front ends order some symbols by address */
-        uint32_t n = (a[1] + 0xfff) & ~0xfffu;
+        /* A Win32 tool gets 64 KB boundaries, as on Windows. The MS DOSX32 passes take the block where the last one ended,
+           sized in 4 KB pages like their original DPMI host: their front ends order some symbols by address. */
+        uint32_t at;
         if (a[0]) return a[0];
-        if (brk_ + n > SPACE_END) return fail(8, 0);
-        a[0] = brk_; brk_ += n; return a[0];
+        if (!(at = valloc_for(&brk_, a[1], SPACE_END, host_windows_x87))) return fail(8, 0);
+        return at;
     }
     if (IS("GetCurrentProcess")) return BAD;
     /* The passes name their temporary files from the process id (D:\000256sy and so on), so two compiles in one
@@ -443,8 +452,22 @@ static uint32_t api(const char *name, uint32_t sp) {
     if (IS("CreateProcessA")) return create_process(a);
     if (IS("WaitForSingleObject")) return 0;
     if (IS("GetExitCodeProcess")) { w32(a[1], a[0] < 1024 ? (uint32_t)proc_code[a[0]] : 1); return 1; }
-    if (IS("ExitProcess")) { exited = (int)a[0]; return 0; }
+    if (IS("ExitProcess")) { exited = (int)(a[0] & 0x7fffffff); return 0; }   /* negative here means still running */
+    if (IS("TerminateProcess")) { exited = (int)(a[1] & 0x7fffffff); return 0; }        /* only ever itself: the C run-time on a fault */
+    if (IS("GetSystemDefaultLCID")) return 0x409;            /* English (United States), as GetACP and GetLocaleInfo say */
+    if (IS("IsBadStringPtrA")) return 0;
     if (IS("GetStartupInfoA")) { memset(str(a[0]), 0, 48); w32(a[0], 48); return 0; }
+    if (IS("GetPrivateProfileStringA")) {      /* (section, key, default, buffer, size, file): only a missing .INI file */
+        struct stat st; size_t n = a[2] ? strlen(str(a[2])) : 0;
+        host_path(str(a[5]), path, sizeof path);
+        if (!stat(path, &st)) die("%s: reading an .INI file is not supported", str(a[5]));
+        while (n && str(a[2])[n - 1] == ' ') n--;                /* Windows drops the default's trailing blanks */
+        if (!a[4]) return 0;
+        if (n >= a[4]) n = a[4] - 1;
+        if (n) memmove(str(a[3]), str(a[2]), n);
+        mem[(a[3] + n) & MASK] = 0; return (uint32_t)n;
+    }
+    if (IS("WritePrivateProfileStringA")) die("writing an .INI file is not supported");
     if (IS("GetModuleFileNameA")) {                            /* truncated copy returns the size passed in */
         size_t n = strlen(str(MODN));
         if (a[2] <= n) { if (a[2]) { memcpy(str(a[1]), str(MODN), a[2] - 1); mem[(a[1] + a[2] - 1) & MASK] = 0; } return a[2]; }
@@ -455,7 +478,7 @@ static uint32_t api(const char *name, uint32_t sp) {
     if (IS("HeapAlloc") || IS("HeapReAlloc")) {                 /* bump allocator; each block carries its size before it */
         uint32_t size = IS("HeapAlloc") ? a[2] : a[3], old = IS("HeapAlloc") ? 0 : r32(a[2] - 8), p;
         if (!IS("HeapAlloc") && !a[2]) return 0;
-        if (brk_ + size + 16 > SPACE_END) return fail(8, 0);
+        if (!block_fits(brk_, size, SPACE_END)) return fail(8, 0);
         p = brk_ + 8; brk_ += (size + 8 + 15) & ~15u;
         w32(p - 8, size);
         if (!IS("HeapAlloc")) memcpy(mem + (p & MASK), mem + (a[2] & MASK), old < size ? old : size);
@@ -481,8 +504,11 @@ static uint32_t api(const char *name, uint32_t sp) {
         memset(mem + (a[1] & MASK), 0, 52);
         w32(a[1], S_ISDIR(st.st_mode) ? 0x10 : 0x20);
         file_time(a[1] + 4, &st, NULL, fd); file_time(a[1] + 12, &st, NULL, fd); file_time(a[1] + 20, &st, NULL, fd);
-        w32(a[1] + 36, 0); w32(a[1] + 40, (uint32_t)((uint64_t)st.st_size >> 32)); w32(a[1] + 44, (uint32_t)st.st_size);
-        w32(a[1] + 48, (uint32_t)st.st_nlink);
+        /* BY_HANDLE_FILE_INFORMATION: three times, the volume's number at 28, the size at 32 (high) and 36, links at 40,
+         * the file's own number at 44 and 48 */
+        w32(a[1] + 32, (uint32_t)((uint64_t)st.st_size >> 32)); w32(a[1] + 36, (uint32_t)st.st_size);
+        w32(a[1] + 40, (uint32_t)st.st_nlink);
+        w32(a[1] + 44, (uint32_t)((uint64_t)st.st_ino >> 32)); w32(a[1] + 48, (uint32_t)st.st_ino);
         return 1;
     }
     if (IS("SetCurrentDirectoryA")) return 1;                  /* the current directory is fixed at D: */
@@ -530,19 +556,35 @@ static void start_unicorn(void) {
     uc_reg_read(uc, UC_X86_REG_CR0, &cr0); cr0 |= 1; uc_reg_write(uc, UC_X86_REG_CR0, &cr0);
     uc_reg_write(uc, UC_X86_REG_CS, &cs); uc_reg_write(uc, UC_X86_REG_SS, &ds); uc_reg_write(uc, UC_X86_REG_DS, &ds);
     uc_reg_write(uc, UC_X86_REG_ES, &ds); uc_reg_write(uc, UC_X86_REG_FS, &fs);
-    if (host_windows_x87) {   /* as Windows hands it to a new process: all exceptions masked, 53-bit precision, empty stack.
-                                 A DOS extender leaves 64 bits. It shows in folded constants: 1e10 * 0.1 is 1e9 only with 53. */
-        uint16_t cw = 0x27f, sw = 0, tw = 0xffff;
+    /* The x87 as a new program finds it: all exceptions masked, empty stack. Windows gives 53-bit precision, a DOS
+       extender 64: 1e10 * 0.1 is 1e9 only with 53. After a reset Unicorn computes with 64 bits but its control word reads
+       as 0, and a program that stores the word and loads it again would get 24 bits and unmasked exceptions. */
+    {   uint16_t cw = host_windows_x87 ? 0x27f : 0x37f, sw = 0, tw = 0xffff; uint32_t mxcsr = 0x1f80;
         uc_reg_write(uc, UC_X86_REG_FPCW, &cw); uc_reg_write(uc, UC_X86_REG_FPSW, &sw); uc_reg_write(uc, UC_X86_REG_FPTAG, &tw);
+        uc_reg_write(uc, UC_X86_REG_MXCSR, &mxcsr);
     }
 }
 
+/* Lifted code and the host write memory without Unicorn seeing it, so an instruction it translated before may have new
+ * bytes now. Remember what was there, and drop the translation when it differs. */
+static void fresh_code(uint32_t at) {
+    static struct { uint32_t at; uint8_t bytes[16]; } seen[4096];
+    unsigned k = (at ^ at >> 12) & 4095;
+    if (seen[k].at == at && !memcmp(seen[k].bytes, mem + (at & MASK), 16)) return;
+    uc_ctl_remove_cache(uc, (uint64_t)at, (uint64_t)at + 16);
+    seen[k].at = at; memcpy(seen[k].bytes, mem + (at & MASK), 16);
+}
+
 static void interpret_one(void) {
-    int k; uint32_t fl = cpu.flags | 2; uc_err e;
+    int k; uint32_t fl = cpu.flags | 2, at = cpu.eip, now = 0, ecx = 0; uc_err e;
     if (!uc) start_unicorn();
     for (k = 0; k < 8; k++) uc_reg_write(uc, UREG[k], &cpu.g.r[k]);
     uc_reg_write(uc, UC_X86_REG_EFLAGS, &fl);
-    e = uc_emu_start(uc, cpu.eip, 0, 0, 1);
+    fresh_code(at);
+    e = uc_emu_start(uc, at, 0, 0, 1);
+    /* Unicorn 2.1.4: an instruction that writes into the code being run is started again, and the restart uses up a
+       count of 1, so nothing happens, for ever. Nothing moved (a REP would have counted ECX down): ask for two. */
+    if (!e) { uc_reg_read(uc, UC_X86_REG_EIP, &now); uc_reg_read(uc, UC_X86_REG_ECX, &ecx); if (now == at && ecx == cpu.g.r[1]) e = uc_emu_start(uc, at, 0, 0, 2); }
 #ifdef PE_MODULES
     if ((e == UC_ERR_READ_UNMAPPED || e == UC_ERR_WRITE_UNMAPPED) && uc_at < UC_LOW) { raise_fault(uc_at, uc_wrote); return; }
 #endif
@@ -552,6 +594,8 @@ static void interpret_one(void) {
 }
 
 static int std_layout;           /* VC 1.5 style standard PE32, not the C 7.0 pre-release layout */
+static uint32_t moved_stack;     /* entry stack pointer and end of image of a pass put elsewhere (passlayout.h) */
+static uint32_t moved_end;
 static void load_image(const char *name, uint32_t *entry) {
     char rel[80], path[700]; FILE *f; long n; unsigned char *d; uint32_t h, v[3], p, rec[6]; uint16_t optsz = 0, magic = 0, nsec = 0;
     snprintf(rel, sizeof rel, "C:\\BIN\\%s.EXE", name); host_path(rel, path, sizeof path);
@@ -577,6 +621,16 @@ static void load_image(const char *name, uint32_t *entry) {
             {   uint32_t c = vs ? vs : rs; if (c > rs) c = rs; if (c > v[2] - rva) c = v[2] - rva;
                 memcpy(mem + image_base + rva, d + off, c); }
         }
+        if (pass_base(name)) {                               /* move it, as the relocation table says (passlayout.h) */
+            uint32_t at = pass_base(name), rel, size, reserve;
+            memcpy(&rel, d + h + 24 + 96 + 40, 4); memcpy(&size, d + h + 24 + 96 + 44, 4); memcpy(&reserve, d + h + 24 + 72, 4);
+            if (!rel) die("%s cannot be moved", path);
+            if (at > SIZE || v[2] > SIZE - at) die("%s does not fit the guest address space", path);
+            memmove(mem + at, mem + image_base, v[2]);
+            if (at > image_base) memset(mem + image_base, 0, at - image_base < v[2] ? at - image_base : v[2]);
+            if (!pe_relocate(mem + at, v[2], rel, size, at - image_base)) die("%s: bad relocation table", path);
+            image_base = at; moved_end = at + v[2]; moved_stack = pass_stack(at, v[2], reserve);
+        }
         free(d); *entry = image_base + v[0];
         return;
     }
@@ -597,7 +651,6 @@ static void load_image(const char *name, uint32_t *entry) {
 int run_pass(const char *name, const char *cmdline) {
     const Pass *p = NULL; int k, stats = getenv("STATS") != NULL, interp_only = getenv("MSC7_INTERP") != NULL; uint32_t entry;
     unsigned long long native = 0, fallback = 0;
-    static const char defenv[] = "PATH=C:\\BIN\0INCLUDE=C:\\INCLUDE\0LIB=C:\\LIB\0TMP=D:\\\0";
     const char *hex = getenv("HOSTENV");
 #ifdef PE_MODULES
     return run_modules(name, cmdline);
@@ -606,17 +659,18 @@ int run_pass(const char *name, const char *cmdline) {
     if (!p) die("%s was not built into this program", name);
     if (!(mem = calloc(SIZE + 4096, 1))) die("out of memory");
     mem = (uint8_t *)(((uintptr_t)mem + 4095) & ~(uintptr_t)4095);
+    cpu.mem = mem;
     load_image(p->name, &entry);
     for (k = 0; k < p->nimp; k++) w32(image_base + p->imp[k].slot, STUB + 4 * p->imp[k].ordinal);
     snprintf(str(CMD), 0x1000, "%s", cmdline);
-    if (hex) env_from_hex(hex, mem + ENVA, 0xffff); else memcpy(mem + ENVA, defenv, sizeof defenv);
+    if (hex) env_from_hex(hex, mem + ENVA, 0xffff); else default_env(mem + ENVA, 0xffff);
     snprintf(str(MODN), 0x1000, "C:\\BIN\\%s.EXE", name);
     w32(TEB, BAD); w32(TEB + 0x18, TEB); w32(TEB + 4, STACK); w32(TEB + 8, STACK - 0x100000);
+    cpu.g.r[4] = STACK - 16;
+    if (moved_stack) { cpu.g.r[4] = moved_stack; w32(TEB + 4, moved_stack + 16); w32(TEB + 8, moved_end); }
     files[1] = 1; files[2] = 2; files[3] = 3;
-    /* Both front ends order some symbols by their address in memory, so the heap has to fall where the original
-     * DPMI host put it. These offsets are calibrated against the original (validate/test_parity.py), not derived. */
-    if (!std_layout && !strcmp(name, "C1XX3216")) brk_ = HEAP + 0x2000;
-    cpu.mem = mem; cpu.g.r[4] = STACK - 16; cpu.eip = entry; cpu.flags = 0x202;
+    brk_ = pass_heap_start(name, std_layout, HEAP);
+    cpu.mem = mem; cpu.eip = entry; cpu.flags = 0x202;
     while (exited < 0) {
         if (cpu.eip >= STUB) {
             uint32_t ord = (cpu.eip - STUB) / 4, sp = cpu.g.r[4], ret = r32(sp), pop = 0;

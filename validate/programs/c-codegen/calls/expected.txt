@@ -1,0 +1,8 @@
+sum8 204
+sum8 neg 7999
+ack 2 3 9
+pair 47 74
+varsum 150
+fold 0 = 20
+fold 1 = -16
+fold 2 = 720

@@ -1,0 +1,8 @@
+needs: link
+bits: 16 32
+host: yes
+archive: lib.a pull.c unused.c
+sources: main.c lib.a
+expected: expected.txt
+steps: CL pull.c unused.c, LIB lib.a pull.obj unused.obj, CL main.c, LINK main lib.a
+note: main uses one function from the library. unused.c defines a second function and a global that must not be pulled in.

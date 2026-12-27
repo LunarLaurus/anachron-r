@@ -1,0 +1,7 @@
+needs: regress
+quirk: Incremental linking: `.ILK` and `.PDB` files hold LINK's heap pointers
+family: vc6 vc71
+bits: 32
+host: no
+steps: CL /c /Zi a.c b.c ; LINK /INCREMENTAL /DEBUG a b ; change b.c and CL /c /Zi b.c ; LINK /INCREMENTAL /DEBUG a b
+guards: a relink after one object changes. The `.ILK` file the first link leaves is what the second relink reads.

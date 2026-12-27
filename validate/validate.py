@@ -5,7 +5,7 @@ For every case the two must produce the same files (OBJ, listing, preprocessor o
 same stdout diagnostics and the same exit code. Reference results are cached, so only new cases start DOSBox.
 
 usage: validate.py --native "path/to/msc7-r" [--native "wine path/to/msc7-r.exe" ...] [--suite a,b] [--programs N]
-env: TOOLSET (default ../toolset), DOSBOX (32-bit x87 build, default ../.deps/dosbox-x87),
+env: REF_CACHE (default validate/work/refcache), TOOLSET (default ../toolset), DOSBOX (32-bit x87 build, default ../.deps/dosbox-x87),
      SAMPLES (unpacked install disks, default ../.deps/msc7/un). HDPMI32.EXE must be in TOOLSET/BIN.
 """
 import argparse, concurrent.futures, glob, hashlib, json, os, random, shlex, shutil, subprocess, sys, tempfile, time
@@ -19,6 +19,8 @@ TOOL = os.path.abspath(os.environ.get('TOOLSET', os.path.join(ROOT, 'toolset')))
 DOSBOX = os.path.abspath(os.environ.get('DOSBOX', os.path.join(ROOT, '.deps', 'dosbox-x87')))
 SAMPLES = os.path.abspath(os.environ.get('SAMPLES', os.path.join(ROOT, '.deps', 'msc7', 'un')))
 WORK = os.path.join(HERE, 'work')
+# where reference results are kept: REF_CACHE shares them between worktrees (entries are keyed by content)
+REFCACHE = os.path.abspath(os.environ.get('REF_CACHE') or os.path.join(WORK, 'refcache'))
 # Timeouts, in seconds. A shared CI runner at a low CPU share can take several times as long as an idle machine, so these
 # leave room: a native compile, and a DOSBox reference batch (a fixed start plus a share per case).
 NATIVE_TIMEOUT = 600
@@ -127,7 +129,7 @@ def build_cases(suites, nprog, seed):
                 if ext not in ('C', 'CPP'): continue
                 suite = 'mfc' if mfc else 'samples'
                 if suite not in suites: continue
-                opts = ('/AM /Ox /G2 /GA /D_WINDOWS', '/AL /Od /Zi /D_DOS') if mfc else ('/Od /Zi', '/Ox', '/AL /Os /G2 /W3', '/Gw /AS /W4')
+                opts = ('/AM /Ox /G2 /GA /D_WINDOWS', '/AL /Od /Zi /D_DOS', '/AL /Od /Zi /GA /D_WINDOWS') if mfc else ('/Od /Zi', '/Ox', '/AL /Os /G2 /W3', '/Gw /AS /W4')
                 label = os.path.relpath(os.path.join(d, f), SAMPLES)
                 cases += [Case(suite, label, read(os.path.join(d, f)), o, ext, headers) for o in opts]
     return cases
@@ -144,7 +146,7 @@ def collect(d, c, name):
 
 def normal(log): return log.replace(b'\r\n', b'\n').rstrip(b'\n')
 
-def refdir(c, name, cl): return os.path.join(WORK, 'refcache', sha(cl, c.data, c.opts, c.ext, c.hkey, name))
+def refdir(c, name, cl): return os.path.join(REFCACHE, sha(cl, c.data, c.opts, c.ext, c.hkey, name))
 
 def reference(batch, cl):
     """Run one DOSBox session over a batch of uncached cases, each in its own directory."""
@@ -175,10 +177,13 @@ def reference(batch, cl):
                         else os.path.exists(os.path.join(tmp, f'D{i+1:04d}', f'{batch[i+1][1]}.LOG')))
         if not os.path.exists(logp) or not next_started: continue          # hung or unfinished: no reference
         rc = max([int(x) for x in read(rcp).split()] or [0]) if os.path.exists(rcp) else 0
-        out = refdir(c, name, cl); shutil.rmtree(out, ignore_errors=True); os.makedirs(out + '/files')
-        for f, b in collect(d, c, name).items(): open(f'{out}/files/{f}', 'wb').write(b)
-        open(out + '/log', 'wb').write(read(logp))
-        open(out + '/rc', 'w').write(str(rc))
+        os.makedirs(REFCACHE, exist_ok=True)
+        new = tempfile.mkdtemp(prefix='.new', dir=REFCACHE); os.mkdir(new + '/files')
+        for f, b in collect(d, c, name).items(): open(f'{new}/files/{f}', 'wb').write(b)
+        open(new + '/log', 'wb').write(read(logp))
+        open(new + '/rc', 'w').write(str(rc))
+        try: os.rename(new, refdir(c, name, cl))              # whole or not at all: others may share the folder
+        except OSError: shutil.rmtree(new)                     # another run stored it first
     if not os.environ.get("KEEPREF"): shutil.rmtree(tmp, ignore_errors=True)
 
 def unstamp(files):
@@ -242,7 +247,7 @@ def main():
     a = ap.parse_args()
     global OPTSETS
     if a.quick: OPTSETS = QUICK
-    os.makedirs(os.path.join(WORK, 'refcache'), exist_ok=True)
+    os.makedirs(REFCACHE, exist_ok=True)
     cl = toolset_key()
     cases = build_cases(a.suite.split(','), a.programs, a.seed)
     named = [(c, case_name(c)) for c in cases]

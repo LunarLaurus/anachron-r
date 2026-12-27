@@ -9,7 +9,7 @@ so both compilers see identical file names. On Windows it runs directly in the t
 A case is SAME when exit code, messages and object bytes all match."""
 import argparse, atexit, glob, hashlib, os, pickle, random, shutil, subprocess, sys, collections
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + '/tools')
-from recompile import INPUT_CLOCK, date_inputs
+from recompile import INPUT_CLOCK, date_inputs, wineprefix
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from msc6_progen import program
 
@@ -26,9 +26,7 @@ env = dict(os.environ, BORLAND=bc)
 if not win:
     pfx = os.path.join(work, 'prefix')
     wenv = {'HOME': os.environ.get('HOME', '/root'), 'USER': os.environ.get('USER', 'root'), 'PATH': '/usr/bin:/bin', 'WINEPREFIX': pfx, 'WINEDEBUG': '-all'}
-    if not os.path.isdir(pfx + '/dosdevices'):
-        subprocess.run(['wineboot', '-i'], env=wenv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
-        subprocess.run(['wineserver', '-w'], env=wenv)
+    wineprefix.clone(pfx)
     # C: stays Wine's own drive (it holds Windows); BORLAND_DIR's folders are linked into its root
     for name in ('BIN', 'INCLUDE', 'LIB'):
         p = f'{pfx}/drive_c/{name}'
@@ -36,7 +34,7 @@ if not win:
         os.symlink(f'{bc}/{name}', p)
     if os.path.lexists(f'{pfx}/dosdevices/d:'): os.remove(f'{pfx}/dosdevices/d:')
     os.symlink(d, f'{pfx}/dosdevices/d:')
-    subprocess.Popen(['wineserver', '-p60'], env=wenv).wait()
+    wineprefix.serve(wenv)
     atexit.register(subprocess.run, ['wineserver', '-k'], env=wenv, capture_output=True)   # else it holds a caller's pipe open
 
 def run(cmd, e):

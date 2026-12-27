@@ -1,0 +1,8 @@
+needs: regress
+quirk: RC `/v` prints temporary file names made from the process id
+family: vc5 vc6
+bits: 32
+host: no
+job: RC /v app.rc
+steps: RC /v app.rc
+guards: the console output of RC /v. The process id is in the temporary names, so only the console text is masked.

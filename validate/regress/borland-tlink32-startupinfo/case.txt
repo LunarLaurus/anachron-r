@@ -1,0 +1,9 @@
+needs: regress
+quirk: TLINK32 1.00 (Borland 4.0) leaves 60 bytes for the 68 of `STARTUPINFO`
+family: bcc4
+bits: 32
+host: no
+job: BCC32 -c main.c
+steps: BCC32 -c main.c, TLINK32 main (Win32 console program)
+guards: the start-up structure is read through GetStartupInfoA. Compares which fields the program reads; handle
+        values themselves are not printed.

@@ -1,0 +1,8 @@
+needs: regress
+quirk: Programs capitalise new files
+family: vc5 vc6 vc71 msc6 msc7 vc15 bcc4 bcc5
+bits: 16 32
+host: no
+job: CL /c /Fooutname.obj main.c
+steps: CL /c /Fooutname.obj main.c ; the object name is then listed by DIR or by the linker's output
+guards: a name spelled on the command line keeps its spelling; default names stay in capitals in the DOS-era compilers.

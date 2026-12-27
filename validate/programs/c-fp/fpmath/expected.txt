@@ -1,0 +1,11 @@
+sum of squares 205.2500
+sqrt 2 1.4142
+sqrt 10 3.1623
+square check ok
+float third 0.3333
+float scaled 3.00
+trunc -7 7 0
+long to double 61728394.5
+22/7 3.14286
+thousandths 1.000
+negative -0.250

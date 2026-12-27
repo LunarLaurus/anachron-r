@@ -23,10 +23,17 @@ case $T in
 esac
 CF="-std=c99 -O1 $EXTRA -Inative -Irecomp -I$UC/unicorn/include"
 mkdir -p $B
+# recorded C is shared by every clone on the machine (RECORD_STORE moves it): record once, never interpret again
+S=${RECORD_STORE:-$HOME/.cache/anachron-recorded}/msc6
+for n in CL C1 C2 C3; do
+  if [ -f $C16/$n.c ]; then mkdir -p $S; [ -f $S/$n.c ] && ! [ $C16/$n.c -nt $S/$n.c ] || cp -p $C16/$n.c $S/$n.c
+  elif [ -f $S/$n.c ]; then mkdir -p $C16; cp -p $S/$n.c $C16/$n.c; fi
+done
 objs=""
 for n in Q23 CL C1 C2 C3 LINK CVPACK; do
   if [ -f $C16/$n.c ]; then $CC $CF -w -Dstep16=step16_$n -c $C16/$n.c -o $B/$n.o
-  else printf '#include "rt.h"\nint step16_%s(CPU*c,uint16_t l){(void)c;(void)l;return 0;}\n' $n > $B/$n.c; $CC $CF -w -c $B/$n.c -o $B/$n.o; fi
+  else case $n in CL|C1|C2|C3) echo "warning: no recorded $C16/$n.c: $n will be interpreted, about 30 times slower (scripts/record-msc6.sh)" >&2;; esac
+       printf '#include "rt.h"\nint step16_%s(CPU*c,uint16_t l){(void)c;(void)l;return 0;}\n' $n > $B/$n.c; $CC $CF -w -c $B/$n.c -o $B/$n.o; fi
   objs="$objs $B/$n.o"
 done
 $CC $CF -DHOST_HELPERS_ONLY -c native/host.c -o $B/host.o

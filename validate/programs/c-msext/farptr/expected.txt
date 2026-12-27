@@ -1,0 +1,8 @@
+far total 8955050
+far at 10 100
+far at 15 225, back two 169
+far compare after
+huge last 1497
+huge middle 747
+near as far 77
+sizes 4

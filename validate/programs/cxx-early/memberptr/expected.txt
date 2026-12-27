@@ -1,0 +1,8 @@
+member via object 3
+member via pointer 3
+member fn 35
+member fn via pointer 14
+sum 13 24
+diff 7 16
+equal 1 0
+count 5

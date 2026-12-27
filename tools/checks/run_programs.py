@@ -14,7 +14,7 @@ needs = ('c89', 'cxx-early', 'cxx98')
 work = tempfile.mkdtemp(prefix='runprog'); wine = []; env = dict(os.environ)
 if sys.platform != 'win32':
     env = {'HOME': os.environ.get('HOME', '/root'), 'PATH': '/usr/bin:/bin', 'WINEPREFIX': work + '/prefix', 'WINEDEBUG': '-all'}; wine = ['wine']
-    subprocess.run(['wineboot', '-i'], env=env, capture_output=True, check=True); subprocess.Popen(['wineserver', '-p60'], env=env).wait(); r.stop_wine_at_exit(env)
+    r.wineprefix.clone(env['WINEPREFIX']); r.wineprefix.serve(env); r.stop_wine_at_exit(env)
 bad = good = 0
 for opts in options:
     for name, folder, sources in programs(needs, 32):

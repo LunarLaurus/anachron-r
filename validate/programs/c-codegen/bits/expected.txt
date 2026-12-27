@@ -1,0 +1,10 @@
+packed 205
+after add mode 7 level 9 on 1
+entry 0 packed 120
+entry 1 packed 217
+entry 2 packed 58
+entry 3 packed 155
+signed -3 tag 3
+signed max 7
+signed min -8
+through pointer tag 1 small -8

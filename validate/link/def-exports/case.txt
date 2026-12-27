@@ -1,0 +1,7 @@
+needs: link
+bits: 32
+host: no
+sources: lib.c lib.def
+steps: CL lib.c, LINK /DLL /DEF:lib.def lib.obj, IMPLIB lib.lib lib.def
+note: a DLL with a module definition file that exports by name and by ordinal, and the import library made from it.
+      Compared: the DLL, the import library and the export table. Not run.

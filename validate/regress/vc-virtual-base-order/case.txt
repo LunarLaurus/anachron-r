@@ -1,0 +1,9 @@
+needs: regress
+quirk: Visual C++ orders functions by address
+family: vc5 vc6 vc71
+bits: 32
+host: no
+job: CL /c /Od main.cpp
+steps: CL /c /Od main.cpp in two folders whose paths differ only in length; compare the function order of the object
+guards: compiler-made functions of a class with a virtual base (adjustor thunks and deleting destructors) are ordered
+        by where their records lie in memory, so a string the compiler stores moves them. Input is the class hierarchy.

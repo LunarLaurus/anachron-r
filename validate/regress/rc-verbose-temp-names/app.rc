@@ -1,0 +1,6 @@
+/* regression: a small resource script, so RC /v has something to report */
+#define IDS_ONE 1
+STRINGTABLE
+BEGIN
+    IDS_ONE, "one"
+END

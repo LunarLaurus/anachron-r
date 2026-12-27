@@ -1,0 +1,15 @@
+{
+ "env": {"DOSBOX": "/path/dosbox-src/src/dosbox"},
+ "jobs_root": ".deps/check-jobs",
+ "smoke": ["ms-vc-rc-6.0-r", "borland-tlib-4.5-r"],
+ "tools": {
+  "ms-vc-rc-6.0-r": {"install": "/path/vc6", "make": ["tools/jobs/rc_jobs.py", "{jobs}", "515", "60"]},
+  "borland-tlib-4.5-r": {"install": "/path/bc5", "jobs": "/path/jobs/tlib"},
+  "ms-vc-link-6.0-r": {"install": "/path/vc6", "jobs": "/path/jobs/link6", "allow": "linkdiff", "quick": 3,
+   "extra": [["tools/checks/relink.py", "{tool}", "{install}", "{jobs}", "{tmp}/relink"]]},
+  "link": {"install": "/path/c700", "train": {"jobs": "/path/jobs/link530-train"}, "jobs": "/path/jobs/link530"},
+  "msc7-r": {"command": {"smoke": ["validate/validate.py", "--native", "build/linux-x64/msc7-r", "--suite", "corpus"],
+                         "full": ["validate/validate.py", "--native", "build/linux-x64/msc7-r", "--suite", "corpus,tricks,errors,random", "--programs", "40"]},
+   "inputs": ["build/linux-x64/msc7-r", "validate"]}
+ }
+}

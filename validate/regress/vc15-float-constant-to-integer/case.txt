@@ -1,0 +1,9 @@
+needs: regress
+quirk: Visual C++ 1.5: a floating constant that does not fit the integer type it is converted to
+family: vc15
+bits: 16
+host: no
+job: CL /c /AS main.c
+steps: CL /c /AS main.c  (a 16-bit small model object; compare the object file, the front end image is the one the quirk concerns)
+guards: a floating constant converted to an integer type out of range, in a cast and in a static initialiser. The
+        original puts part of an address into the object. The input is undefined in C89, so no gcc expected output.

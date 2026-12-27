@@ -1,0 +1,4 @@
+{"name": "ms-vc-8.0-r", "kind": "pe32", "exe": "BIN/cl.exe", "keep_case": true, "env": {"INCLUDE": "C:\\INCLUDE", "LIB": "C:\\LIB"}, "reference_temp": "D:\\", "reference_patch": {"BIN/mspdb80.dll": [[82097, "0a", "00"], [82099, "06", "01"]]}, "reference_server": "BIN/mspdbsrv.exe", "reference_winsxs": ["BIN/msvcr80.dll", "BIN/msvcp80.dll"], "volatile": ["coff-timestamp", "pdb-id", "idb-unused", "pch-image"],
+ "modules": [["BIN/cl.exe", "400000"], ["BIN/c1.dll", "420000"], ["BIN/c1xx.dll", "500000"], ["BIN/c2.dll", "780000"],
+             ["BIN/mspdbcore.dll", "9e0000"], ["BIN/msobj80.dll", "a40000"], ["BIN/msvcp80.dll", "a60000"], ["BIN/msvcr80.dll", "b00000"]],
+ "cflags": ["-DMASK=0xfffffffu", "-DFASTMEM", "-DWINDOWS=0x0a280105u"], "gen_env": {"GEN_BLOCKS": "1"}}

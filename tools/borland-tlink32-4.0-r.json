@@ -1,0 +1,1 @@
+{"name": "borland-tlink32-4.0-r", "kind": "pe32", "exe": "BIN/TLINK32.EXE", "keep_case": true, "volatile": ["pe-timestamp"], "cflags": ["-DMASK=0xfffffffu", "-DFASTMEM"], "gen_env": {"GEN_BLOCKS": "1"}, "reference_patch": {"BIN/TLINK32.EXE": [[149373, "8d45c4", "8d45b4"], [149382, "0fb745f6", "0fb745e6"], [149386, "8b5df8", "8b5de8"]]}}

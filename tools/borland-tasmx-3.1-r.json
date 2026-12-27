@@ -1,0 +1,1 @@
+{"name": "borland-tasmx-3.1-r", "kind": "dos16", "exe": "BIN/TASMX.EXE", "dpmi": true, "volatile": ["tasm-clock"]}

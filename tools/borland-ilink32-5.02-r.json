@@ -1,0 +1,1 @@
+{"name": "borland-ilink32-5.02-r", "kind": "pe32", "exe": "BIN/ILINK32.EXE", "keep_case": true, "volatile": ["pe-timestamp", "pe-unused"], "modules": [["BIN/ILINK32.EXE", "400000"], ["BIN/RLINK32.DLL", "480000"]], "cflags": ["-DMASK=0x7fffffffu", "-DFASTMEM", "-DHEAP=0xbd0000u", "-DWINE_HIGH_TAKEN=0x20000000u"], "gen_env": {"GEN_BLOCKS": "1", "GEN_POINTERS": "1"}}

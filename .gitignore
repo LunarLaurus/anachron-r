@@ -28,3 +28,5 @@ prebuilt/*
 !prebuilt/dos/
 prebuilt/dos/*
 !prebuilt/dos/HXRT.TXT
+# where this machine's installs and job folders are (tools/check.py)
+tools/checks/local.json

@@ -1,0 +1,9 @@
+needs: regress
+quirk: LINK 7.10 looks up OLEAUT32's functions by number, and only when it generates code (`/LTCG`)
+family: vc71
+bits: 32
+host: no
+job: CL /c /GL main.c
+steps: CL /c /GL main.c, LINK /LTCG main oleaut32.lib
+guards: an import from OLEAUT32 made in a program built with whole-program optimisation. The linker looks the function up
+        by number, so a program that imports the three it wants is the regression.

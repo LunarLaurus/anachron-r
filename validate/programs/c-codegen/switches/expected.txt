@@ -1,0 +1,23 @@
+dense 0 = 7
+dense 1 = 6
+dense 2 = 4
+dense 3 = 8
+dense 4 = 48
+dense 5 = 32
+dense 6 = 0
+dense 7 = 0
+dense 8 = 0
+dense 9 = 99
+dense 10 = 0
+dense total 204
+sparse -5 = 1001
+sparse 0 = 5005
+sparse stop at 4
+sparse 77 = -1
+sparse 100 = 2002
+sparse 1000 = 3003
+sparse 5000 = 4004
+nested 11 12 19 29 22
+nested default 0
+long 7 8 9 10
+loop total 9806

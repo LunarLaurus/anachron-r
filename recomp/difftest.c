@@ -3,7 +3,7 @@
 #include <string.h>
 #include "rt.h"
 int step_0412(CPU*);
-static uint8_t mem[1<<20];
+static uint8_t mem[0x110000];
 #include "undef.h"
 static int parse(const char*l,CPU*c){unsigned v[14];
  if(sscanf(l,"%x:%x ax=%x bx=%x cx=%x dx=%x si=%x di=%x bp=%x sp=%x ds=%x es=%x ss=%x fl=%x",v,v+1,v+2,v+3,v+4,v+5,v+6,v+7,v+8,v+9,v+10,v+11,v+12,v+13)!=14)return 0;

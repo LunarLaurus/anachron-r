@@ -1,0 +1,8 @@
+needs: regress
+quirk: VC 1.5 `/Zi` writes the time as a signature
+family: vc15
+bits: 16
+host: no
+job: CL /c /Zi main.c
+steps: CL /c /Zi main.c ; LINK main (with its MSVC.PDB)
+guards: the two places the signature is written, in MSVC.PDB and in the object. Only those are masked.

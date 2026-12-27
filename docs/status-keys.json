@@ -1,0 +1,119 @@
+{
+ "ms-c-lib-6.0a-r|LIB": {
+  "keys": [
+   "ms-c-lib-6.0a-r",
+   "ms-c-lib-6.0a-r@v2"
+  ],
+  "jobs": 80
+ },
+ "ms-c-lib-7.0-r|LIB": {
+  "keys": [
+   "ms-c-lib-7.0-r",
+   "ms-c-lib-7.0-r@v2"
+  ],
+  "jobs": 80
+ },
+ "ms-vc-5.0-sp3-r|CL, C1, C1XX, C2": {
+  "keys": [
+   "ms-vc-5.0-sp3-r",
+   "ms-vc-5.0-sp3-r@b"
+  ],
+  "jobs": 240
+ },
+ "ms-vc-link-5.0-sp3-r|LINK, `/lib`, `/dump`, `/edit`": {
+  "keys": [
+   "ms-vc-link-5.0-sp3-r",
+   "ms-vc-link-5.0-sp3-r@unseen"
+  ]
+ },
+ "ms-vc-6.0-r|CL and passes, RTM": {
+  "keys": [
+   "ms-vc-6.0-r",
+   "ms-vc-6.0-r@b"
+  ],
+  "jobs": 240
+ },
+ "ms-vc-6.0-sp4-r|CL and passes, SP4": {
+  "keys": [
+   "ms-vc-6.0-sp4-r",
+   "ms-vc-6.0-sp4-r@b"
+  ],
+  "jobs": 240
+ },
+ "ms-vc-6.0-sp5-r|CL and passes, SP5": {
+  "keys": [
+   "ms-vc-6.0-sp5-r",
+   "ms-vc-6.0-sp5-r@b"
+  ],
+  "jobs": 240
+ },
+ "ms-vc-6.0-sp5pp-r|CL and passes, SP5 Processor Pack": {
+  "keys": [
+   "ms-vc-6.0-sp5pp-r",
+   "ms-vc-6.0-sp5pp-r@b"
+  ],
+  "jobs": 240
+ },
+ "ms-vc-link-6.0-r|LINK RTM, `/lib`, `/dump`, `/edit`": {
+  "keys": [
+   "ms-vc-link-6.0-r",
+   "ms-vc-link-6.0-r@tooling",
+   "ms-vc-link-6.0-r@unseen"
+  ]
+ },
+ "ms-vc-link-6.0-sp4-r|LINK SP4": {
+  "keys": [
+   "ms-vc-link-6.0-sp4-r",
+   "ms-vc-link-6.0-sp4-r@unseen"
+  ]
+ },
+ "ms-vc-link-6.0-sp5-r|LINK SP5": {
+  "keys": [
+   "ms-vc-link-6.0-sp5-r",
+   "ms-vc-link-6.0-sp5-r@unseen"
+  ]
+ },
+ "ms-vc-link-6.0-sp5pp-r|LINK SP5 Processor Pack": {
+  "keys": [
+   "ms-vc-link-6.0-sp5pp-r",
+   "ms-vc-link-6.0-sp5pp-r@unseen"
+  ]
+ },
+ "ms-vc-7.1-r|CL, C1, C1XX, C2 13.10.3077": {
+  "keys": [
+   "ms-vc-7.1-r",
+   "ms-vc-7.1-r@b"
+  ],
+  "jobs": 240
+ },
+ "ms-vc-link-7.1-r|LINK 7.10.3077, `/LTCG` pass included": {
+  "keys": [
+   "ms-vc-link-7.1-r",
+   "ms-vc-link-7.1-r@edit",
+   "ms-vc-link-7.1-r@linkjobs2",
+   "ms-vc-link-7.1-r@linkjobs3",
+   "ms-vc-link-7.1-r@bind"
+  ],
+  "jobs": 198
+ },
+ "borland-tlink32-4.0-r|TLINK32 1.00 (4.0)": {
+  "keys": [
+   "borland-tlink32-4.0-r"
+  ],
+  "jobs": 66
+ },
+ "borland-tlib-3.02-r|TLIB 3.02 (3.1)": {
+  "keys": [
+   "borland-tlib-3.02-r",
+   "borland-tlib-3.02-r@v2"
+  ],
+  "jobs": 80
+ },
+ "borland-tlink32-4.0-r|TLINK32 1.00 (Turbo Assembler 4.0)": {
+  "keys": [
+   "borland-tlink32-4.0-r@tasm4",
+   "borland-tlink32-4.0-r@tasm4b"
+  ],
+  "jobs": 160
+ }
+}

@@ -125,6 +125,66 @@ o_done: result                  ; first, while the carry is still the failed ope
         dos 3d00h
         result
 
+; 10. country information: the answer in BX and the first 34 bytes of a buffer that started as 0xCC
+        push cs
+        pop es
+        mov di, country
+        mov cx, 34
+        mov al, 0cch
+        rep stosb
+        mov dx, country
+        dos 3800h
+        put bx
+        mov si, country
+c_next: mov ax, [si]
+        put ax
+        add si, 2
+        cmp si, country+34
+        jb c_next
+
+; 11. where DOS put the program: its PSP and the environment before it. They follow the length of the variables
+        dos 6200h
+        put bx
+        mov es, bx
+        mov ax, [es:2ch]
+        put ax
+
+; 12. the time of an input file: its own, not the clock's. ARGS is in the job folder, dated like every input
+        mov dx, args
+        dos 3d00h
+        mov bx, ax
+        dos 5700h
+        put cx
+        put dx
+        dos 3e00h
+
+; 13. a long name is cut to eight and three: the file made under it opens under the short one
+        mov dx, longname
+        xor cx, cx
+        dos 3c00h
+        mov bx, ax
+        dos 3e00h
+        mov dx, shortname
+        dos 3d00h
+        result
+
+; 14. find first gives an input file its own time too. The DTA is the default one at PSP:80h
+        dos 6200h
+        push ds
+        mov ds, bx
+        mov dx, 80h
+        dos 1a00h
+        pop ds
+        mov dx, args
+        xor cx, cx
+        dos 4e00h
+        dos 6200h
+        mov es, bx
+        mov ax, [es:80h+22]
+        put ax
+        mov ax, [es:80h+24]
+        put ax
+
         mov dx, outname
         xor cx, cx
         dos 3c00h
@@ -137,6 +197,10 @@ o_done: result                  ; first, while the carry is still the failed ope
 fname   db 'T.TMP', 0
 missing db 'NOSUCH.XYZ', 0
 outname db 'PROBE.BIN', 0
+args    db 'ARGS', 0
+longname  db 'LONGNAMEXX.TEXT', 0
+shortname db 'LONGNAME.TEX', 0
 f       dw 0
 used    dw 0
+country times 34 db 0
 report  times 128 dw 0

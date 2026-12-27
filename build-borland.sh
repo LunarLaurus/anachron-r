@@ -31,15 +31,28 @@ esac
 CF="-std=c99 -O1 -DMASK=0xfffffffu -DFASTMEM $EXTRA -Inative -Irecomp -I$UC/unicorn/include"
 mkdir -p $B/gen
 export GEN_BLOCKS=1        # basic blocks, several times faster than one dispatch per instruction
+# BCC32 4.0 reads through a null pointer on some sources, and Borland's run-time library reports the access violation
+# (exit code 1). Its build uses the host that keeps the first 64 KB unmapped and dispatches exceptions
+# (native/modules.c), with the program at its own base so the report gives the original's addresses.
+FAULTS=; PASSDEF=
+if [ "$NAME" = bcc400-r ]; then FAULTS=$B/fault.o; PASSDEF=-DPE_MODULES; export GEN_BASE=10000; fi
 python3 recomp/gen32.py "$BC/BIN/BCC32.EXE" $B/gen/BCC32.c
 : > $B/gen/empty.addr
 python3 recomp/gen32.py --overlay "$BC/BIN/BCC32.EXE" "${PROFILE:-$B/gen/empty.addr}" $B/gen/BCC32.c.tab $B/gen/BCC32.cold.c
-PASS_NAMES=BCC32 python3 native/gen_tables.py "$BC" $B/tables.c
+if [ -n "$FAULTS" ]; then
+  python3 -c 'import sys; sys.path[:0] = ["tools", "native"]; import recompile
+recompile.module_tables(sys.argv[1], ["{\"BIN/BCC32.EXE\", 0x10000u, step_BCC32, step_cold_BCC32}"],
+                        ["int step_BCC32(void *); int step_cold_BCC32(void *);"], dos16=False)' $B/tables.c
+else
+  PASS_NAMES=BCC32 python3 native/gen_tables.py "$BC" $B/tables.c
+fi
 $CC $CF -w ${OPT:--O2} -Dstep=step_BCC32 -c $B/gen/BCC32.c -o $B/BCC32.o
 $CC $CF -w -Dstep_cold=step_cold_BCC32 -c $B/gen/BCC32.cold.c -o $B/BCC32.cold.o
 $CC $CF -DHOST_HELPERS_ONLY -c native/host.c -o $B/host.o
-for f in pass bcc32; do $CC $CF -c native/$f.c -o $B/$f.o; done
+$CC $CF $PASSDEF -c native/pass.c -o $B/pass.o
+$CC $CF -c native/bcc32.c -o $B/bcc32.o
+[ -z "$FAULTS" ] || $CC $CF -c native/fault.c -o $FAULTS
 $CC $CF -c $B/tables.c -o $B/tables.o
-$CC -static -o $B/$EXE $B/host.o $B/pass.o $B/bcc32.o $B/tables.o $B/BCC32.o $B/BCC32.cold.o $LIBS
+$CC -static -o $B/$EXE $B/host.o $B/pass.o $B/bcc32.o $FAULTS $B/tables.o $B/BCC32.o $B/BCC32.cold.o $LIBS
 [ -z "$DLL" ] || cp "$DLL" $B/
 echo "built $B/$EXE"

@@ -1,6 +1,7 @@
 """Stdcall argument bytes of the KERNEL32 functions that the standard PE passes import by name.
 Values are the Win32 prototypes (the callee pops its arguments, so the decorated name carries @bytes)."""
 ARGBYTES = {
+    'GetPrivateProfileStringA': 24, 'WritePrivateProfileStringA': 16,
     'CloseHandle': 4, 'CreateFileA': 28, 'CreateProcessA': 40, 'DeleteFileA': 4, 'DuplicateHandle': 28,
     'ExitProcess': 4, 'FileTimeToLocalFileTime': 8, 'FileTimeToSystemTime': 8, 'FindClose': 4,
     'FindFirstFileA': 8, 'FindNextFileA': 8, 'FlushFileBuffers': 4, 'GetCommandLineA': 0,
@@ -33,7 +34,7 @@ ARGBYTES = {
     'FreeEnvironmentStringsA': 4, 'FreeEnvironmentStringsW': 4, 'IsValidLocale': 8, 'IsValidCodePage': 4,
     'InterlockedIncrement': 4, 'InterlockedDecrement': 4, 'InterlockedExchange': 8, 'SetErrorMode': 4,
     'SetUnhandledExceptionFilter': 4, 'IsBadReadPtr': 8, 'IsBadWritePtr': 8, 'IsBadCodePtr': 4, 'SetLastError': 4,
-    'GetEnvironmentStringsW': 0, 'GetUserDefaultLCID': 0, 'GetCurrentThread': 0, 'GetStringTypeA': 20,
+    'GetEnvironmentStringsW': 0, 'GetUserDefaultLCID': 0, 'GetSystemDefaultLCID': 0, 'IsBadStringPtrA': 8, 'GetCurrentThread': 0, 'GetStringTypeA': 20,
     'LCMapStringA': 24, 'LCMapStringW': 24, 'GetCommandLineW': 0, 'GetDiskFreeSpaceA': 20,
     'CreateSemaphoreA': 16, 'ReleaseSemaphore': 12, 'Sleep': 4, 'UnmapViewOfFile': 4, 'CreateFileMappingA': 24,
     'MapViewOfFile': 20, 'MapViewOfFileEx': 24, 'FormatMessageA': 28, 'SetFileTime': 16, 'DebugBreak': 0,
@@ -51,6 +52,18 @@ ARGBYTES = {
     'ReleaseMutex': 4, 'RemoveDirectoryW': 4, 'SetCurrentDirectoryW': 4, 'SetEnvironmentVariableW': 8, 'SetEvent': 4,
     'SetFileAttributesW': 8, 'SetProcessWorkingSetSize': 12, 'TerminateProcess': 8, 'UnlockFile': 20,
     'WaitForMultipleObjects': 16, 'WriteConsoleA': 20, 'WriteConsoleW': 20, 'lstrcpynA': 12, 'LoadStringW': 16,
+    # what Visual C++ 8.0 (CL, C1, C1XX, C2, LINK, MSPDB80, MSVCR80) adds, from the stdcall sizes of the i686 MinGW import libraries
+    'CreateEventW': 16, 'CreateMutexW': 12, 'CreateSemaphoreW': 16, 'CryptAcquireContextW': 20,
+    'CryptCreateHash': 20, 'CryptDestroyHash': 4, 'CryptGetHashParam': 20, 'CryptHashData': 16,
+    'GetComputerNameW': 8, 'GetDiskFreeSpaceExW': 16, 'GetEnvironmentVariableW': 12, 'GetFileAttributesExW': 12,
+    'GetFileVersionInfoSizeW': 8, 'GetFileVersionInfoW': 16, 'GetModuleHandleW': 4, 'GetStartupInfoW': 4,
+    'GetSystemDefaultLangID': 0, 'GetSystemDirectoryW': 8, 'GetTempFileNameW': 16, 'GetTempPathW': 8,
+    'GetTokenInformation': 20, 'GetUserDefaultUILanguage': 0, 'GetUserNameExW': 12, 'InterlockedCompareExchange': 12,
+    'IsDebuggerPresent': 0, 'LoadLibraryExW': 12, 'LoadLibraryW': 4, 'LockFileEx': 24, 'OpenEventW': 12,
+    'OpenFileMappingW': 12, 'OpenProcess': 12, 'OpenProcessToken': 12, 'PeekConsoleInputA': 16, 'PeekNamedPipe': 24,
+    'ReadConsoleA': 20, 'ReadConsoleInputA': 16, 'ReadConsoleInputW': 16, 'ReadConsoleW': 20, 'RegOpenKeyExW': 20,
+    'RegQueryValueExW': 24, 'SHGetFolderPathW': 20, 'SetLocalTime': 4, 'UnlockFileEx': 20, 'UnregisterClassA': 8,
+    'VerQueryValueW': 16, 'lstrcmpiW': 8
 }
 
 def decorated(name):

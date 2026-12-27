@@ -1,0 +1,9 @@
+needs: regress
+quirk: Borland 4.0's linker leaves the size in memory of every section 0
+family: bcc4
+bits: 32
+host: no
+job: BCC32 -c main.c
+steps: BCC32 -c main.c, TLINK32 main
+guards: a section that holds only uninitialised data. Its size in memory is 0 in the file the Borland 4.0 linker makes;
+        Windows then takes the size in the file. The program reads the array to show it is there.

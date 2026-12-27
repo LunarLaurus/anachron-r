@@ -1,0 +1,7 @@
+needs: regress
+quirk: TLIB 4.5 `/E`: last two bytes of the library
+family: bcc4 bcc5
+bits: 32
+host: no
+steps: BCC32 -c a.c b.c c.c ; TLIB lib.lib /E +a.obj +b.obj +c.obj
+guards: the last two bytes of a library written with /E (the extended dictionary form). The mask named by the quirk applies.

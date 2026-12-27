@@ -1,0 +1,8 @@
+needs: regress
+quirk: The C run-time asks for the number, money and date settings of a locale
+family: msc6 msc7 vc15 vc5 vc6 vc71
+bits: 16 32
+host: no
+job: CL /c main.c
+steps: CL /c main.c, LINK main (the run is compared)
+guards: the C run-time reads every locale setting, and the guard on null pointers in GetLocaleInfo decides what it sees.

@@ -1,0 +1,8 @@
+needs: regress
+quirk: Wine's own `qsort` orders ties unlike Microsoft's
+family: msc6 msc7 vc15 vc5 vc6 vc71 bcc4 bcc5
+bits: 16 32
+host: no
+steps: CL main.c, LINK main
+guards: records with equal keys: the order that qsort leaves them in is the library's own. The reference must run on the
+        Microsoft library, not on Wine's, so compare against the original run only.

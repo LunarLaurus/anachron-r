@@ -48,6 +48,7 @@ DOS executable into its parts.
 | `env` | extra environment for DOS tools, for example `LIB` |
 | `reference_carve` | files the DOSBox reference must see carved (their DOS extender hangs there) |
 | `reference_ram_mb` | pe32: the physical memory the original is shown under Wine, to match what the host reports |
+| `reference_patch` | pe32: bytes changed in the copy of the original that Wine runs, where it cannot run unchanged |
 | `reference_temp` | pe32: the temporary folder the original is given under Wine (`D:\` is the host's) |
 | `keep_case` | pe32: the tool expects long, case-preserving names |
 | `volatile` | masks verify applies before comparing; each is described in [quirks.md](quirks.md) |
@@ -81,7 +82,15 @@ address. DLLs are moved to the address given, so give each enough room. `tools/s
 | BCC32 (Borland 4.52) | pe32 | 30 of 30 sources identical (the training set) | 100% |
 
 LINK also built and checked for windows-x64 on one `/CO` link; TLINK32 is checked on linux-x64 only.
-Not handled by either route: NE programs that need DPMI (for example Borland's `TLINK.EXE`) and LE (DOS/4G)
+A 16-bit DPMI program (Borland's `TLINK.EXE` of 3.1) takes the `dos16` route with `"dpmi": true` in its spec, which you
+add by hand ([borland.md](borland.md)). Not handled by either route: LE (DOS/4G)
 executables. An NE program bound with the family API (a DOS loader in front) runs on the `dos16` route.
 
 `tools/selftest.py` exercises the DOS route with a program it assembles itself, so it needs no vendor software.
+
+## Recorded code is shared and automatic
+`verify` notes every instruction a Linux build had to interpret and adds it to the tool's database. The next `build`
+compiles it. The database is also kept in `~/.cache/anachron-recorded/` (RECORD_STORE moves it), keyed on the bytes of
+your copy of the tool, so every clone and worktree on the machine starts from what any of them has seen.
+`build-msc6.sh` shares its recorded C the same way. NO_RECORD=1 turns recording off. The store is derived from your own
+copy of the tool: keep it private.

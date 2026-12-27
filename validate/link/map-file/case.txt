@@ -1,0 +1,9 @@
+needs: link
+bits: 16 32
+host: yes
+sources: main.c helper.c
+expected: expected.txt
+map: yes
+link_flags: /MAP
+steps: CL main.c helper.c, LINK /MAP main helper (16-bit: /NOD /MAP; the map is compared, not only the program)
+note: the map file lists segments, public symbols and the entry point. The recompiled linker must write the same map.

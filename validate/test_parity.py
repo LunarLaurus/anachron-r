@@ -39,6 +39,13 @@ class Parity(unittest.TestCase):
         if not cases: self.skipTest('MFC sources not available')
         self.check(cases)
 
+    def test_mfc_windows_debug(self):                       # differ without the C++ front end's heap offset (native/pass.c)
+        if not os.path.exists(os.path.join(v.TOOL, 'INCLUDE', 'WINDOWS.H')): self.skipTest('no windows.h in the toolset (validate/README.md)')
+        names = ('fileview.cpp', 'linefile.cpp', 'mainwnd.cpp')
+        cases = [c for c in v.build_cases(['mfc'], 0, 1) if c.label.lower().split('/')[-1] in names and c.opts == '/AL /Od /Zi /GA /D_WINDOWS']
+        if not cases: self.skipTest('MFC sources not available')
+        self.check(cases)
+
     def test_debug_info_c_samples(self):                    # moved when the heap base was guessed globally
         self.check(self.sample_cases({('TEXT.C', '/Od /Zi'), ('CHRTOPT.C', '/Od /Zi')}))
 

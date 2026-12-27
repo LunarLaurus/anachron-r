@@ -1,0 +1,7 @@
+needs: link
+bits: 16 32
+host: yes
+sources: main.c util.c table.c
+expected: expected.txt
+steps: CL main.c util.c table.c, then LINK main util table
+note: one global shared by two files, a static of the same name in each file, an extern array defined in another file

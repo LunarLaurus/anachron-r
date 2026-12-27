@@ -1,6 +1,7 @@
 name: Lint and unit tests
 
-# Checks that need no compiler toolset and no download: syntax, shell lint, JSON and the unit tests that run on their own.
+# Checks that need no compiler toolset: syntax, shell lint, JSON, the unit tests that run on their own, and two
+# end-to-end runs on programs made here. Only gcc packages, capstone and unicorn are fetched.
 # The build and the differential validation need the original compilers and a patched DOSBox; they are run by the
 # maintainers and are not run here.
 
@@ -61,19 +62,58 @@ jobs:
           echo "$out"
           echo "$out" | grep -q '^usage: kwajx'
 
-      # The public capstone package: bin/match.py (test_match_cache) and tools/test_checks.py import it.
-      - name: Install capstone
-        run: python -m pip install -q capstone
+      # bin/match.py (test_match_cache) and tools/test_checks.py import capstone, so it is installed before both.
+      - name: Install what the tests below compile and emulate with
+        run: |
+          set -eu
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends gcc-multilib gcc-mingw-w64-i686 nasm p7zip-full
+          python -m pip install -q capstone==5.0.7 unicorn==2.1.4
 
       - name: Unit tests that need no toolset
         working-directory: validate
         run: python -m unittest test_match_cache test_fetch_hx
 
-      # Needs no vendor software, only Python, capstone and gcc-multilib: one test builds the memory shim of
-      # tools/ram64.c with gcc -m32 and -m64.
-      - name: Check the checking code (masks, cache, job dates, loader, status table)
+      - name: "Test corpus: headers, families, quirk names, host gcc builds of the shared programs and link cases"
+        run: python -I validate/test_corpus.py
+
+      - name: Masks, caches and loader
+        run: python -I tools/test_checks.py && python tools/test_review.py && python tools/test_rt_bounds.py
+      - name: README status table matches docs/status.md
+        run: python -I tools/status_table.py --check
+
+      - name: Lifters against the emulator, host helpers, Wine template and check runner
         run: |
           set -eu
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends gcc-multilib
-          python3 -I tools/test_checks.py
+          for f in lifter host wineprefix check_runner; do python -I tools/test_$f.py; done
+
+      - name: DOS services, end to end (no vendor software)
+        run: python tools/selftest.py
+
+      - name: DPMI server, a client of the specification (no vendor software)
+        run: python tools/selftest_dpmi.py
+
+      - name: Win32 calls through the multi-DLL loader, end to end (no vendor software)
+        run: python tools/selftest_modules.py
+
+  processor:
+    name: Processor watchlist
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 32-bit C library, capstone and Unicorn
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-multilib
+          pip install capstone==5.0.7 unicorn==2.1.4
+
+      - name: CPU, lifter and interpreter agree
+        env:
+          WATCHLIST_REQUIRE: "1"      # a leg that cannot run fails here instead of being skipped
+        run: python recomp/test_watchlist.py
