@@ -224,6 +224,24 @@ Reddington's x86 gate runs the profile `msc-7.0` as `msc7-r`, named by `ANACHRON
   lifted.
 - Matching compares single functions, not link order or whole segments.
 
+## MASM 6.15
+
+`ms-masm-6.15-r` is `ML.EXE` 6.15.8803, as shipped with the Visual C++ 6.0 SP5 Processor Pack.
+
+- **Install tree:** `BIN/ML.EXE`, `BIN/ML.ERR` (the message texts) and, for your own include files, `INCLUDE`.
+- **Build:** `tools/recompile.py build ms-masm-6.15-r /path/to/tree [--target windows-x64]`.
+- **Run:** `TOOLSET=/path/to/tree .deps/tools/ms-masm-6.15-r/build/linux-x64/ms-masm-6.15-r /c /coff file.asm`.
+- **Assemble only.** Always pass `/c`: without it ML starts LINK, which is not part of this build.
+- **Checked:** OMF and COFF objects, `/Zi`, `/Zd`, `/Sa`, `/Cp`, `/D`, `/I`, x87, MMX and SSE source and error reports, on
+  linux-x64 and windows-x64 against the original under Wine 8.0. Listings (`/Fl`) are not checked. One difference is open:
+  [quirks.md](quirks.md).
+- **Compare again** (needs Wine; build the target first):
+
+      python3 tools/jobs/masm_jobs.py /tmp/masm-jobs
+      python3 tools/recompile.py verify ms-masm-6.15-r /path/to/tree /tmp/masm-jobs [--target windows-x64]
+
+  `OUT` must not exist yet. `verify` exits with 1 while the open difference stands: the jobs `omfzi` and `zirepro` differ.
+
 ## Visual C++ 8.0 (2005)
 
 `ms-vc-8.0-r` (CL 14.00.50727.42) and `ms-vc-link-8.0-r` (LINK 8.00.50727.42), from the Visual C++ 2005 Express image.

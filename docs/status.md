@@ -101,6 +101,12 @@ wrote 16-bit keywords, which the 32-bit compilers reject, so they compared an er
 above replace them. They found two real faults, both fixed: 6.0 RTM ordered functions differently in 2 jobs, and SP5 PP
 hung where the original reports an internal compiler error ([quirks.md](quirks.md)).
 
+## Microsoft MASM 6.15
+
+| Part | Program | Status | Checked | Windows |
+|---|---|---|---|---|
+| ML 6.15.8803 | `ms-masm-6.15-r` | Not at parity: one open difference, a byte of the debug records in an OMF object made with `/Zi` ([quirks.md](quirks.md)) | 17 jobs of `tools/jobs/masm_jobs.py`, 11 written by hand and 6 from `validate/asm`: 9 give the same object, 6 the same messages and no object, 2 differ, both by the open difference. COFF time stamp masked. Not run on generated or unseen sources | x64: the same 17 jobs, the same results |
+
 ## Borland C++
 
 | Part | Program | Status | Checked | Windows |

@@ -18,9 +18,9 @@ Each program is named after the compiler it is made from, its product and versio
 
 | Toolchains | Parts | ✅ Parity | 🟡 With notes | 🕘 Awaiting restamp | ⬜ Never stamped | ❌ Not yet | Windows stamped | macOS |
 |---|---|---|---|---|---|---|---|---|
-| 8 | 68 | 0 | 0 | 44 | 18 | 6 | 0 | 0 |
+| 9 | 69 | 0 | 0 | 44 | 18 | 7 | 0 | 0 |
 
-**Parity** means the same output as the original on inputs not used to build the program, apart from the clock and leftover memory. A stamp is the commit and date of a full run on the shared code as it is now. 🕘 means the result was stamped on an earlier build and ⬜ that no stamp exists for it (37 Windows comparisons come from an earlier build), - means no result. Notes and open differences: [docs/status.md](docs/status.md). How results are counted: [docs/status-rules.md](docs/status-rules.md).
+**Parity** means the same output as the original on inputs not used to build the program, apart from the clock and leftover memory. A stamp is the commit and date of a full run on the shared code as it is now. 🕘 means the result was stamped on an earlier build and ⬜ that no stamp exists for it (38 Windows comparisons come from an earlier build), - means no result. Notes and open differences: [docs/status.md](docs/status.md). How results are counted: [docs/status-rules.md](docs/status-rules.md).
 
 ### Microsoft C 6.00A
 
@@ -96,6 +96,12 @@ Each program is named after the compiler it is made from, its product and versio
 | 🕘🟡 | LINK 7.10.3077, `/LTCG` pass included | `ms-vc-link-7.1-r` | 60 links from a seed not used to build it, 60 earlier ones, 18 with `/LTCG` or `/Zi` objects, 24 relinks | - | 🕘 | - |
 | 🕘 | CVTRES 7.10.3052 | `ms-vc-cvtres-7.1-r` | 54 cases | - | - | - |
 | ⬜🟡 | LIB, DUMPBIN, EDITBIN | (inside LINK: `/lib`, `/dump`, `/edit`) | 76 cases, disassembly included, and 60 `/edit` jobs (`tools/jobs/editbin_jobs.py`) | - | - | - |
+
+### Microsoft MASM 6.15
+
+| Linux | Part | Program | Checked against the original | Stamp | Windows | macOS |
+|---|---|---|---|---|---|---|
+| ❌ | ML 6.15.8803 | `ms-masm-6.15-r` | 17 jobs of `tools/jobs/masm_jobs.py`, 11 written by hand and 6 from `validate/asm`: 9 give the same object, 6 the same messages and no object, 2 differ, both by the open difference. COFF time stamp masked. Not run on generated or unseen sources | - | 🕘 | - |
 
 ### Borland C++
 
@@ -199,6 +205,9 @@ At run time a program needs only itself and its toolset (`BIN`, `INCLUDE`, `LIB`
 | `prebuilt/dos/HXRT.TXT` | the HX DOS extender runtime notice (HX itself is downloaded by `scripts/fetch_hx.py`, pinned by sha256) |
 
 ## Continuous integration
+
+A second job builds `ms-masm-6.15-r` (MASM 6.15) for linux-x64 and windows-x64 from a private copy of `ML.EXE`,
+checked by hash. It does not compare the build with the original.
 
 CI builds `msc7-r` for linux-x64, windows-x64 and windows-x86 from the retail toolset, fetched by hash. It runs the
 self-tests of the generic driver and of the multi-DLL loader, which need no vendor software, and then

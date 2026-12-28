@@ -1,0 +1,3 @@
+{"name": "ms-masm-6.15-r", "kind": "pe32", "exe": "BIN/ML.EXE", "keep_case": true, "env": {"INCLUDE": "C:\\INCLUDE"}, "volatile": ["coff-timestamp"],
+ "modules": [["BIN/ML.EXE", "400000"]],
+ "cflags": ["-DMASK=0xfffffffu", "-DFASTMEM"], "gen_env": {"GEN_BLOCKS": "1", "GEN_POINTERS": "1"}}

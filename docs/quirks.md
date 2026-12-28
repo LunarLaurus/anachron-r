@@ -187,6 +187,13 @@ A cached original is masked with the time it was made, not the time of the compa
 
 These have no mask and no passing test. A difference of this kind is reported.
 
+* **ML 6.15, `/c /Zi` without `/coff`:** some objects with a procedure that has an argument differ in a byte of a fixup
+  record of the debug symbols (0 from the original, 1 from the recompiled program) and in that record's checksum.
+  `.model flat, stdcall` with `p proc a:DWORD` differs when a second procedure or a data item `v dd 1` follows or
+  precedes it (the job `zirepro` of `tools/jobs/masm_jobs.py`), and not when it is alone. One case with a structure and two data items differs in two such bytes. In the
+  one case examined closely the original gave the same object on three runs, the recompiled program gave the same
+  difference with every instruction interpreted, and the same source with `/coff` was identical. The host side is not
+  investigated.
 * **VC6 CVPACK, `/PDB:NONE` links:** unused bytes differ (alignment bytes, the bytes after the last file name and the
   MISC debug record). `linkdiff.py` only sorts the last of these.
 * **LINK 7.10 EDITBIN `/rebase` and `/bind`:** `/rebase` needs `ReBaseImage64`, which neither Wine nor the discs'
