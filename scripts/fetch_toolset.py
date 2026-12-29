@@ -78,8 +78,9 @@ def main():
             elif 'BIN' in up and ext in ('EXE', 'ERR', 'DLL'): dst = os.path.join(out, 'BIN', f)
             else: continue
             os.makedirs(os.path.dirname(dst), exist_ok=True); shutil.copy(src, dst)
-    import fetch_hx                                   # HDPMI32.EXE is only needed to run the originals under DOSBox
-    fetch_hx.install(os.path.join(out, 'BIN'))
+    if not os.environ.get('NO_HX'):                   # HDPMI32.EXE is only needed to run the originals under DOSBox
+        import fetch_hx
+        fetch_hx.install(os.path.join(out, 'BIN'))
     print('toolset ready:', out, '\nsample and MFC sources are under', un)
 
 if __name__ == '__main__': main()
