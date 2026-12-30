@@ -344,6 +344,11 @@ static uint32_t api(const char *name, uint32_t sp) {
     if (IS("TlsSetValue")) { if (a[0] >= 64) return 0; tls[a[0]] = a[1]; return 1; }
     if (IS("TlsFree")) return 1;
     if (IS("LocalAlloc")) { uint32_t n = (a[1] + 15) & ~15u, p; if (!block_fits(brk_, a[1], SPACE_END)) return fail(8, 0); p = brk_ + 8; brk_ += n + 16; w32(p - 8, a[1]); return p; }
+    if (IS("LocalReAlloc")) { uint32_t n = (a[1] + 15) & ~15u, old = r32(a[0] - 8), p; if (a[1] <= old) return a[0];
+        if (!block_fits(brk_, a[1], SPACE_END)) return fail(8, 0); p = brk_ + 8; brk_ += n + 16; w32(p - 8, a[1]); memcpy(mem + p, mem + a[0], old); if (a[2] & 0x40) memset(mem + p + old, 0, a[1] - old); return p; }
+#ifdef HOST_NTDLL_CRT                             /* spec key ntdll_crt */
+    if (IS("DbgPrint")) return 0;
+#endif
     if (IS("LocalFree")) return 0;
     if (IS("LoadLibraryExA")) return fail(126, 0);
     if (IS("GetOEMCP")) return 437;
@@ -456,7 +461,11 @@ static uint32_t api(const char *name, uint32_t sp) {
     if (IS("TerminateProcess")) { exited = (int)(a[1] & 0x7fffffff); return 0; }        /* only ever itself: the C run-time on a fault */
     if (IS("GetSystemDefaultLCID")) return 0x409;            /* English (United States), as GetACP and GetLocaleInfo say */
     if (IS("IsBadStringPtrA")) return 0;
+#ifdef HOST_STARTUPINFO_SIZE                      /* spec key startupinfo_size */
+    if (IS("GetStartupInfoA")) { memset(str(a[0]), 0, HOST_STARTUPINFO_SIZE); w32(a[0], HOST_STARTUPINFO_SIZE); return 0; }
+#else
     if (IS("GetStartupInfoA")) { memset(str(a[0]), 0, 48); w32(a[0], 48); return 0; }
+#endif
     if (IS("GetPrivateProfileStringA")) {      /* (section, key, default, buffer, size, file): only a missing .INI file */
         struct stat st; size_t n = a[2] ? strlen(str(a[2])) : 0;
         host_path(str(a[5]), path, sizeof path);

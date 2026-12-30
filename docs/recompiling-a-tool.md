@@ -52,6 +52,10 @@ DOS executable into its parts.
 | `reference_temp` | pe32: the temporary folder the original is given under Wine (`D:\` is the host's) |
 | `keep_case` | pe32: the tool expects long, case-preserving names |
 | `volatile` | masks verify applies before comparing; each is described in [quirks.md](quirks.md) |
+| `reloc_triples` | pe32, default off: the images of the 1991 NT linker (linker major version 1) hold 12-byte (site, target, type) relocation records, not pages. Only an image with that version byte is read this way |
+| `caller_cleans_imports` | pe32, default off: every import leaves its arguments to the caller, whatever its `@n` suffix says (the July 1992 NT preview) |
+| `ntdll_crt` | pe32, default off: `_setjmp` and `_longjmp` are done by the host (its own buffer layout, caller cleans) and `DbgPrint` answers 0, as the 1991 preview takes them from ntdll |
+| `startupinfo_size` | pe32, default the host's own (68 with the modules route, 48 without): the size `GetStartupInfoA` reports and clears, a multiple of 4 from 4 to 4096. The NT previews use 60 |
 | `cflags`, `gen_env` | pe32 build and lifter settings. `-DWINDOWS=0x0a280105u` tells the tool it runs on Windows XP (build, minor, major) |
 
 **A tool split into DLLs** (Visual C++ 5 and 6) adds `"modules": [["BIN/CL.EXE", "400000"], ["BIN/C2.DLL", "c00000"], ...]`:

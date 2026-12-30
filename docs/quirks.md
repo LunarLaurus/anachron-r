@@ -162,6 +162,19 @@ A cached original is masked with the time it was made, not the time of the compa
 | DOS calls answer in ways the manuals do not give | answers recorded from DOSBox | `tools/selftest.py` with `tools/dosprobe/` |
 | Building without ccache once failed on its own | the self test builds its second program that way | `tools/selftest.py` |
 
+## Spec keys that change the host for one tool
+
+Some tools run under a Windows that answers differently from the one the host copies (the 1991 to 1992 Windows NT preview
+compilers are the first). Each difference is a spec key of its own, off unless the spec turns it on, so no other tool changes
+(see [recompiling-a-tool.md](recompiling-a-tool.md)). `tools/recompile.py` turns a key into one `-D` of the host's build.
+
+| Key | Handling | Could hide | Test |
+|---|---|---|---|
+| none set | no flag is added: every spec in `tools/` builds as before | a key added to a spec by mistake | `test_a_spec_without_the_keys_gets_no_flag` |
+| `reloc_triples`, `caller_cleans_imports`, `ntdll_crt`, `startupinfo_size` | one `-D` each (`HOST_RELOC_TRIPLES`, `HOST_CALLER_CLEANS`, `HOST_NTDLL_CRT`, `HOST_STARTUPINFO_SIZE=n`) | a key that does nothing | `test_each_key_is_one_define`, `test_the_flags_reach_the_build`, `test_every_define_is_used_by_the_host` |
+| `false` | the same as the key being absent | | `test_false_is_the_same_as_absent` |
+| a value of the wrong type, a size that is not a multiple of 4 from 4 to 4096, a key on a DOS tool | the build stops | a mistyped value silently taken as on | `test_wrong_values_are_refused`, `test_a_dos_tool_has_no_such_keys` |
+
 ## The regression runner itself
 
 | Rule | Why | Test |

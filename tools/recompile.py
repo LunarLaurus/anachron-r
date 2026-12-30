@@ -131,10 +131,35 @@ def lift(exe, c, env):
                 if o.read() == data: continue
         with open(out, 'wb') as o: o.write(data)
 
+# Spec keys that change how the host answers a pe32 tool, each default off (an absent key builds exactly what it did
+# before). A key becomes one -D of the host's own build, so it reaches native/pass.c and native/modules.c on every route.
+HOST_KEYS = {
+    'reloc_triples': ('bool', 'HOST_RELOC_TRIPLES'),                # images of the 1991 linker 1.x: 12-byte relocation records
+    'caller_cleans_imports': ('bool', 'HOST_CALLER_CLEANS'),        # every import leaves its arguments to the caller
+    'ntdll_crt': ('bool', 'HOST_NTDLL_CRT'),                        # _setjmp, _longjmp and DbgPrint come from ntdll
+    'startupinfo_size': ('size', 'HOST_STARTUPINFO_SIZE'),          # the cb GetStartupInfoA reports, in bytes
+}
+
+def host_flags(spec):
+    """the -D flags of the spec's host keys; a key of the wrong type is an error, never ignored"""
+    out = []
+    for key, (kind, define) in HOST_KEYS.items():
+        if key not in spec: continue
+        if spec.get('kind') != 'pe32': die(f'spec key {key} is for pe32 tools only')
+        v = spec[key]
+        if kind == 'bool':
+            if not isinstance(v, bool): die(f'spec key {key} must be true or false, not {v!r}')
+            if v: out.append(f'-D{define}')
+        else:
+            if isinstance(v, bool) or not isinstance(v, int) or not 4 <= v <= 4096 or v % 4:
+                die(f'spec key {key} must be a whole number of bytes from 4 to 4096, a multiple of 4, not {v!r}')
+            out.append(f'-D{define}={v}')
+    return out
+
 def cflags_for(t):
     """the spec's flags. A 32-bit host cannot hold the 2 GB space incremental linking needs, so it gets 256 MB with the
     .ilk window aliased into it (native/modules.c)"""
-    flags = t.spec.get('cflags', [])
+    flags = t.spec.get('cflags', []) + host_flags(t.spec)
     if t.target.endswith('x86') and '-DMASK=0x7fffffffu' in flags:
         if any(f.startswith('-DLAST_ADDRESS=') for f in flags):         # LINK 7.10: another address, clear of the stack in 512 MB
             return ['-DMASK=0x1fffffffu' if f == '-DMASK=0x7fffffffu' else f for f in flags] + ['-DILK_WINDOW', '-DILK_WINDOW_7']

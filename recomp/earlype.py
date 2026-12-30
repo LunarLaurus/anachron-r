@@ -12,8 +12,7 @@ def load(path, at=None):
     d = open(path, 'rb').read()
     h = struct.unpack_from('<I', d, 0x3c)[0]
     assert d[h:h+4] == b'PE\0\0'
-    optsz = struct.unpack_from('<H', d, h + 20)[0]
-    if optsz >= 0xe0 and struct.unpack_from('<H', d, h + 24)[0] == 0x10b:
+    if _standard(d, h):
         d, entry, base, secs, img = _load_standard(d, h)
         if at is not None and at != base: rebase(d, base, at, img); base = at
         return d, entry, base, secs, img
@@ -27,6 +26,11 @@ def load(path, at=None):
     for rva, vsize, off, rsize, _ in secs:
         n = min(rsize, size - rva); img[rva:rva+n] = d[off:off+n]
     return d, entry, base, secs, img
+
+def _standard(d, h):
+    """A standard PE32 optional header: 0xe0 bytes, or the 0xa8 bytes of the December 1991 linker."""
+    optsz = struct.unpack_from('<H', d, h + 20)[0]
+    return struct.unpack_from('<H', d, h + 24)[0] == 0x10b and optsz >= 0xa8
 
 def _load_standard(d, h):
     """Standard PE32: AddressOfEntryPoint, ImageBase and SizeOfImage in the optional header; section table after it."""
@@ -69,7 +73,7 @@ def export_targets(d, img):
 def is_standard(path):
     """True for a standard PE32 image (0xe0 optional header), False for the pre-release DOSX32 layout."""
     d = open(path, 'rb').read(); h = struct.unpack_from('<I', d, 0x3c)[0]
-    return struct.unpack_from('<H', d, h + 20)[0] >= 0xe0 and struct.unpack_from('<H', d, h + 24)[0] == 0x10b
+    return _standard(d, h)
 
 def std_imports(path):
     """Standard PE import directory: [(dll, IAT slot RVA, name)] for each import by name (ordinals as '#n')."""
@@ -93,8 +97,12 @@ def std_imports(path):
 def relocated_targets(d, base, img):
     """RVAs that relocated dwords point at (standard PE32 only; [] without a relocation table)."""
     h = struct.unpack_from('<I', d, 0x3c)[0]
-    if struct.unpack_from('<H', d, h + 20)[0] < 0xe0: return []
+    if not _standard(d, h): return []
     p, size = struct.unpack_from('<2I', d, h + 24 + 96 + 40)          # data directory 5
+    # December 1991: 12-byte (site, target, type) records, and the directory's size is their count
+    if struct.unpack_from('<H', d, h + 20)[0] < 0xe0 and p and struct.unpack_from('<I', img, p + 8)[0] == 3:
+        records = (struct.unpack_from('<3I', img, p + 12 * k) for k in range(size))
+        return [target for _, target, kind in records if kind == 3]      # the target is an RVA already
     end, out = p + size, []
     while p and p + 8 <= end:
         page, n = struct.unpack_from('<2I', img, p)
@@ -108,7 +116,8 @@ def descend(entry, secs, img, known=()):
     """Recursive descent over direct control flow only. Stops at addresses in `known`, so that walking from thousands
     of seeds (a DLL with 27000 relocations) stays linear instead of re-reading the program from each one."""
     md = Cs(CS_ARCH_X86, CS_MODE_32); md.detail = True
-    lo, vs = next((r, v) for r, v, *_ in secs if r <= entry < r + v)
+    lo, vs = next(((r, v) for r, v, *_ in secs if r <= entry < r + v), (0, 0))
+    if not vs: return {}, set(), 0, 0, 0                     # a seed in no section: the 1991 passes call into data
     todo, seen, funcs, indirect, bad = [entry], {}, {entry}, 0, 0
     while todo:
         a = todo.pop()

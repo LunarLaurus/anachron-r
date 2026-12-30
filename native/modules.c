@@ -86,11 +86,17 @@ static void map_module(int i) {
         memcpy(mem + base + rva, d + off, c);
     }
     md[i].expdir = U32(h + 24 + 96); md[i].expsize = U32(h + 24 + 96 + 4); md[i].rsrc = U32(h + 24 + 96 + 16);
-    md[i].tls = U32(h + 24 + 96 + 72);
+    md[i].tls = optsz >= 0xe0 ? U32(h + 24 + 96 + 72) : 0;   /* a short header has no TLS directory */
     reloc = U32(h + 24 + 96 + 40); relsize = U32(h + 24 + 96 + 44); delta = base - pref;
     if (delta) {
         uint32_t p = base + reloc, end = p + relsize;
         if (!reloc) die("%s cannot be moved", path);
+#ifdef HOST_RELOC_TRIPLES                         /* spec key reloc_triples */
+        if (optsz < 0xe0 && r32(base + reloc + 8) == 3) {   /* December 1991: relsize counts (site, target, type) records */
+            uint32_t q; for (q = 0; q < relsize; q++) if (r32(base + reloc + 12 * q + 8) == 3) { uint32_t at = base + r32(base + reloc + 12 * q); w32(at, r32(at) + delta); }
+            p = end;
+        }
+#endif
         while (p < end && r32(p + 4) >= 8) {
             uint32_t page = base + r32(p), bytes = r32(p + 4), e;
             for (e = 8; e + 2 <= bytes; e += 2) { uint32_t v = m16(p + e); if (v >> 12 == 3) w32(page + (v & 0xfff), r32(page + (v & 0xfff)) + delta); }
@@ -937,7 +943,11 @@ static int runtime_api(const char *name, const uint32_t *a, uint32_t *eax) {
     else if (IS("GetEnvironmentStringsW")) { lasterr = 120; *eax = 0; }   /* the run-time then uses the 8-bit one */
     else if (IS("GetUserDefaultLCID")) *eax = 0x409;
     else if (IS("GetCurrentThread")) *eax = BAD - 1;
+#ifdef HOST_STARTUPINFO_SIZE                      /* spec key startupinfo_size */
+    else if (IS("GetStartupInfoA")) { memset(str(a[0]), 0, HOST_STARTUPINFO_SIZE); w32(a[0], HOST_STARTUPINFO_SIZE); *eax = 0; }
+#else
     else if (IS("GetStartupInfoA")) { memset(str(a[0]), 0, 68); w32(a[0], 68); *eax = 0; }
+#endif
     else if (IS("GetFileType")) {
         struct stat st; int fd = fd_of(a[0]);
         if (fd < 0 || fstat(fd, &st)) *eax = 0;
@@ -1265,10 +1275,19 @@ static int run_modules(const char *program, const char *cmdline) {
             }
             ret = r32(sp); fn = stubs[k];
             if (fn[0] == '?') die("unimplemented import %s", fn + 1);
+#ifdef HOST_CALLER_CLEANS                         /* spec key caller_cleans_imports: every import is caller-cleans */
+            (void)at; pop = 0;
+#else
             pop = (at = strchr(fn, '@')) ? (uint32_t)atoi(at + 1) : 0;
+#endif
             if (trace) fprintf(stderr, "call %s from %08x\n", fn, (unsigned)ret);
             if (!strncmp(fn, "_RaiseException@", 16)) { raise_exception(sp); continue; }
             if (!strncmp(fn, "_RtlUnwind@", 11)) { rtl_unwind(sp); continue; }
+#ifdef HOST_NTDLL_CRT                             /* spec key ntdll_crt */
+            /* C run-time jumps: the buffer is only ever read by the pair below, so its layout is our own. Caller-cleans. */
+            if (!strncmp(fn, "_setjmp@", 8)) { uint32_t b = r32(sp + 4); w32(b, cpu.g.r[5]); w32(b + 4, cpu.g.r[3]); w32(b + 8, cpu.g.r[7]); w32(b + 12, cpu.g.r[6]); w32(b + 16, sp + 4); w32(b + 20, ret); cpu.g.r[0] = 0; cpu.g.r[4] = sp + 4; cpu.eip = ret; continue; }
+            if (!strncmp(fn, "_longjmp@", 9)) { uint32_t b = r32(sp + 4), v = r32(sp + 8); cpu.g.r[5] = r32(b); cpu.g.r[3] = r32(b + 4); cpu.g.r[7] = r32(b + 8); cpu.g.r[6] = r32(b + 12); cpu.g.r[4] = r32(b + 16); cpu.eip = r32(b + 20); cpu.g.r[0] = v ? v : 1; continue; }
+#endif
             if (module_api(fn, sp, ret)) continue;
             if (!strncmp(fn, "_CreateProcessA@", 16) && !r32(sp + 28)) w32(sp + 28, ENVA);   /* no block: the child gets ours */
             {   uint32_t a[10]; int j;

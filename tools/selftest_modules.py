@@ -228,4 +228,21 @@ for name in ('abs.bin', 'tmp.bin'):
 shutil.rmtree(outside)
 if os.path.exists(work + '/escaped.bin'): failed.append('a file was written outside the job folder')
 if failed: sys.exit('selftest_modules FAILED:\n' + '\n'.join(failed))
+# A host key: the size GetStartupInfoA reports is the host's own (68 here) unless the spec's startupinfo_size says another.
+SI = '''#include <windows.h>
+void start(void) { STARTUPINFOA si; GetStartupInfoA(&si); ExitProcess(si.cb); }
+'''
+open(f'{work}/si.c', 'w').write(SI)
+cc('-e', '_start', 'si.c', '-o', 'install/BIN/SI.EXE', '-lkernel32')
+for name, key, want_cb in (('selftestsi', None, 68), ('selftestsikey', 60, 60)):
+    si_spec = {'name': name, 'kind': 'pe32', 'exe': 'BIN/SI.EXE', 'gen_env': {'GEN_BLOCKS': '1'},
+               'cflags': ['-DMASK=0x7fffffffu', '-DFASTMEM'], 'modules': [['BIN/SI.EXE', '400000']]}
+    if key: si_spec['startupinfo_size'] = key
+    open(f'{work}/{name}.json', 'w').write(json.dumps(si_spec))
+    r = subprocess.run([sys.executable, ROOT + '/tools/recompile.py', 'build', f'{work}/{name}.json', work + '/install'], env=env,
+                       capture_output=True, text=True)
+    if r.returncode: sys.exit(f'selftest_modules FAILED to build {name}:\n' + r.stdout[-1000:] + r.stderr[-2000:])
+    r = subprocess.run([f'{work}/work/{name}/build/linux-x64/{name}'], cwd=work, env=dict(env, TOOLSET=work + '/install'),
+                       capture_output=True, timeout=120)
+    if r.returncode != want_cb: sys.exit(f'selftest_modules FAILED: {name} reported a startup info size of {r.returncode}, wanted {want_cb}\n{r.stderr.decode()[-1000:]}')
 shutil.rmtree(work); print(f'selftest_modules ok, {len(CASES)} bounds cases')

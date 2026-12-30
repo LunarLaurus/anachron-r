@@ -166,7 +166,7 @@ include local headers, `<windows.h>` and the standard library. An older set of 1
 files used 16-bit keywords and gave an error message only. To run it: `tools/recompile.py verify`.
 
 **Not checked:** `/Zi` and `/Z7` debug information, precompiled headers, `/Gm`, response files, MFC and ATL, and
-what `docs/coverage.md` lists. CI does not build these programs, because it does not hold the compilers.
+what `docs/coverage.md` lists. [releases.md](releases.md) lists which of these programs CI builds and tests.
 
 ## Visual C++ 7.1 (.NET 2003)
 

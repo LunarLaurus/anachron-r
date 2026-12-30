@@ -107,10 +107,18 @@ hung where the original reports an internal compiler error ([quirks.md](quirks.m
 |---|---|---|---|---|
 | ML 6.15.8803 | `ms-masm-6.15-r` | Not at parity: one open difference, a byte of the debug records in an OMF object made with `/Zi` ([quirks.md](quirks.md)) | 17 jobs of `tools/jobs/masm_jobs.py`, 11 written by hand and 6 from `validate/asm`: 9 give the same object, 6 the same messages and no object, 2 differ, both by the open difference. COFF time stamp masked. Not run on generated or unseen sources | x64: the same 17 jobs, the same results |
 
+## Windows NT preview compilers (December 1991)
+
+| Part | Program | Status | Checked | Windows |
+|---|---|---|---|---|
+| CL386 6.00 with its three passes | `cl386-600-r` | Parity not measured | Built in CI and run as far as its usage text; no output compared with the original | not compared |
+| MASM386 | `masm386-r` | Parity not measured | Built in CI and run as far as its usage text; no output compared with the original | not compared |
+
 ## Borland C++
 
 | Part | Program | Status | Checked | Windows |
 |---|---|---|---|---|
+| BCC32 4.02 | `bcc402-r` | Parity not measured | Built in CI and run as far as its banner; no output compared with the original | not compared |
 | BCC32 4.0 | `bcc400-r` | Parity. The register values of its access violation report differ (below) | 477 cases, all the same | not compared |
 | BCC32 4.52 | `bcc452-r` | Parity. One case differed once, cause not known | 150 cases, 69 with an object | not compared |
 | BCC32 5.0 | `bcc50-r` | Parity | 120 cases, 75 with an object | not compared |

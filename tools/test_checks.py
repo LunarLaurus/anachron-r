@@ -1085,4 +1085,37 @@ class Stamps(unittest.TestCase):
         self.assertTrue(status_table.current(found, 'linux', 'old'))
         self.assertIsNone(status_table.current(found, 'windows', 'old'))
 
+class HostKeys(unittest.TestCase):
+    """the spec keys that change the host's answers for one tool: default off, one -D each, wrong types refused"""
+    def test_a_spec_without_the_keys_gets_no_flag(self):
+        specs = sorted(glob.glob(ROOT + '/tools/*.json'))
+        self.assertTrue(specs)
+        for path in specs:
+            spec = json.load(open(path))
+            if not set(spec) & set(r.HOST_KEYS): self.assertEqual(r.host_flags(spec), [], path)
+    def test_each_key_is_one_define(self):
+        spec = {'kind': 'pe32', 'reloc_triples': True, 'caller_cleans_imports': True, 'ntdll_crt': True, 'startupinfo_size': 60}
+        self.assertEqual(r.host_flags(spec), ['-DHOST_RELOC_TRIPLES', '-DHOST_CALLER_CLEANS', '-DHOST_NTDLL_CRT',
+                                              '-DHOST_STARTUPINFO_SIZE=60'])
+    def test_false_is_the_same_as_absent(self):
+        self.assertEqual(r.host_flags({'kind': 'pe32', 'reloc_triples': False, 'ntdll_crt': False}), [])
+    def test_wrong_values_are_refused(self):
+        for bad in ({'ntdll_crt': 1}, {'reloc_triples': 'yes'}, {'startupinfo_size': True}, {'startupinfo_size': 0},
+                    {'startupinfo_size': 62}, {'startupinfo_size': 8192}, {'startupinfo_size': '60'}, {'startupinfo_size': 60.0}):
+            with self.assertRaises(SystemExit, msg=bad): r.host_flags(dict(bad, kind='pe32'))
+    def test_a_dos_tool_has_no_such_keys(self):
+        with self.assertRaises(SystemExit): r.host_flags({'kind': 'dos16', 'ntdll_crt': True})
+    def test_the_flags_reach_the_build(self):
+        spec = {'cflags': ['-DMASK=0xfffffffu'], 'kind': 'pe32', 'startupinfo_size': 60}
+        class T: pass
+        t = T(); t.spec, t.target = spec, 'linux-x64'
+        self.assertEqual(r.cflags_for(t), ['-DMASK=0xfffffffu', '-DHOST_STARTUPINFO_SIZE=60'])
+        del spec['startupinfo_size']
+        self.assertEqual(r.cflags_for(t), ['-DMASK=0xfffffffu'])
+    def test_every_define_is_used_by_the_host(self):
+        host = open(ROOT + '/native/pass.c').read() + open(ROOT + '/native/modules.c').read()
+        for key, (_, define) in r.HOST_KEYS.items():
+            self.assertIn(f'#ifdef {define}', host, key)
+            self.assertIn(f'spec key {key}', host, key)
+
 if __name__ == '__main__': unittest.main()

@@ -1,0 +1,1 @@
+{"name": "masm386-r", "kind": "pe32", "exe": "BIN/MASM386.EXE", "keep_case": true, "cflags": ["-DMASK=0xfffffffu", "-DFASTMEM"], "gen_env": {"GEN_BLOCKS": "1", "GEN_POINTERS": "1"}, "modules": [["BIN/MASM386.EXE", "10000"]], "env": {"PATH": "C:\\BIN"}, "reloc_triples": true, "caller_cleans_imports": true, "ntdll_crt": true, "startupinfo_size": 60}

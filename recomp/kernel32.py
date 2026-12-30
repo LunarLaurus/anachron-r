@@ -10,7 +10,7 @@ ARGBYTES = {
     'GetFileInformationByHandle': 8, 'GetFileType': 4, 'GetLastError': 0, 'GetLocalTime': 4,
     'GetLogicalDrives': 0, 'GetModuleFileNameA': 12, 'GetModuleHandleA': 4, 'GetProcAddress': 8,
     'GetProcessHeap': 0, 'GetStartupInfoA': 4, 'GetStdHandle': 4, 'GetSystemTime': 4, 'GetVersion': 0,
-    'HeapAlloc': 12, 'HeapFree': 12, 'HeapReAlloc': 16, 'HeapSize': 12, 'MoveFileA': 8, 'ReadFile': 20, 'RtlUnwind': 16,
+    'HeapAlloc': 12, 'DbgPrint': 4, 'setjmp': 4, 'longjmp': 8, 'LocalReAlloc': 12, 'HeapFree': 12, 'HeapReAlloc': 16, 'HeapSize': 12, 'MoveFileA': 8, 'ReadFile': 20, 'RtlUnwind': 16,
     'SetConsoleCtrlHandler': 8, 'SetConsoleMode': 8, 'SetCurrentDirectoryA': 4, 'SetEndOfFile': 4,
     'SetEnvironmentVariableA': 8, 'SetFilePointer': 16, 'SetHandleCount': 4, 'SetStdHandle': 8,
     'UnhandledExceptionFilter': 4, 'CreateFileW': 28, 'GetCPInfo': 8, 'GetDateFormatA': 24, 'GetFileAttributesW': 4,
